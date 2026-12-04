@@ -134,7 +134,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     # Linter and Validation
-    "ruff==0.15.14",
+    "ruff==0.17.6",
 ]
 
 [project.urls]
@@ -185,14 +185,22 @@ exclude = [
 [tool.ruff.lint]
 # Rules: https://docs.astral.sh/ruff/rules/
 select = [
-    "E",  # pycodestyle
-    "W",  # pycodestyle warnings
-    "D",  # pydocstyle
-    "F",  # Pyflakes
-    "UP", # pyupgrade
-    "S",  # flake8-bandit
-    "I",  # isort
-    "C9", # McCabe complexity
+    "E",      # pycodestyle
+    "W",      # pycodestyle warnings
+    "D",      # pydocstyle
+    "F",      # Pyflakes
+    "UP",     # pyupgrade
+    "S",      # flake8-bandit
+    "I",      # isort
+    "C9",     # McCabe complexity
+    "B006",   # mutable argument default
+    "DJ012",  # Django model body order
+    "FIX",    # flake8-fixme
+    "RET501", # explicit return None
+    "RUF001", # ambiguous character in string
+    "RUF002", # ambiguous character in docstring
+    "RUF003", # ambiguous character in comment
+    "SIM105", # contextlib.suppress
 ]
 ignore = ["UP032", "D1", "D203", "D205", "D212", "D400", "D415", "S308"]
 
