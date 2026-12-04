@@ -201,6 +201,8 @@ select = [
     "RUF002", # ambiguous character in docstring
     "RUF003", # ambiguous character in comment
     "SIM105", # contextlib.suppress
+    "T20",    # print
+    "TID251", # banned imports
 ]
 ignore = ["UP032", "D1", "D203", "D205", "D212", "D400", "D415", "S308"]
 
@@ -216,12 +218,17 @@ section-order = [
     "local-folder",
 ]
 
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"typing".msg = "Use the built-in types."
+
 [tool.ruff.lint.mccabe]
 max-complexity = 16
 
 [tool.ruff.lint.per-file-ignores]
 # Do not run bandit on test files.
 "**/tests/*" = ["S"]
-"dejacode_toolkit/csaf/*" = ["D", "UP", "E501", "F401"]
-"dejacode_toolkit/spdx.py" = ["UP"]
+"dejacode_toolkit/csaf/*" = ["D", "UP", "E501", "F401", "RUF001", "TID251"]
 "component_catalog/models.py" = ["C901"]
+# Command-line scripts write to the console.
+"etc/scripts/*" = ["T20"]
+"component_catalog/tests/testfiles/all_licenses.py" = ["T20"]
