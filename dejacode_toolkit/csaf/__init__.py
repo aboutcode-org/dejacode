@@ -1265,7 +1265,7 @@ class FullProductNameT(BaseModel):
 
     name: constr(min_length=1) = Field(
         ...,
-        description="The value should be the product\u2019s full canonical name, including version number and other attributes, as it would be used in a human-friendly document.",
+        description="The value should be the product’s full canonical name, including version number and other attributes, as it would be used in a human-friendly document.",
         examples=[
             "Cisco AnyConnect Secure Mobility Client 2.3.185",
             "Microsoft Host Integration Server 2006 Service Pack 1",
