@@ -73,6 +73,14 @@ doc8:
 	@echo "-> Run documentation .rst validation"
 	uvx doc8==2.0.0 --max-line-length 100 --ignore-path docs/_build/ --quiet docs/
 
+typography:
+	@echo "-> Run typographic characters validation (dashes, curly quotes, no-break space)"
+	@LC_ALL=C git grep --untracked --line-number --extended-regexp \
+		"$$(printf '\342\200[\223\224\230\231\234\235]|\302\240')" \
+		-- '*.py' '*.html' '*.js' '*.rst' \
+		':!*/migrations/*' ':!*.min.js' ':!dejacode_toolkit/csaf/*' ':!CHANGELOG.rst'; \
+		test $$? -eq 1
+
 valid:
 	@echo "-> Run Ruff format"
 	uvx ruff==0.17.6 format
@@ -85,6 +93,7 @@ check:
 	@echo "-> Run Ruff format validation"
 	uvx ruff==0.17.6 format --check
 	@$(MAKE) doc8
+	@$(MAKE) typography
 
 docs:
 	@echo "-> Builds the documentation"
@@ -205,4 +214,4 @@ initdb:
 psql:
 	${DOCKER_EXEC} ${DB_CONTAINER_NAME} psql --username=${DB_USERNAME} postgres
 
-.PHONY: run start stop restart logs bash shell test migrations migrate build superuser doc8 valid check docs outdated upgrade lock clean conf dev envfile envfile_dev initdb psql
+.PHONY: run start stop restart logs bash shell test migrations migrate build superuser doc8 typography valid check docs outdated upgrade lock clean conf dev envfile envfile_dev initdb psql

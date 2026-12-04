@@ -348,7 +348,8 @@ class EmailNotificationTest(TestCase):
 
         self.client.post(url, params)
         notification_body = mail.outbox[0].body
-        self.assertTrue("Added subowner “Parent: Org ; Child: person”." in notification_body)
+        expected = "Added subowner \u201cParent: Org ; Child: person\u201d."
+        self.assertTrue(expected in notification_body)
 
     def test_notification_delete_selected_action(self):
         org = Owner.objects.create(name="Owner2", dataspace=self.dataspace)
