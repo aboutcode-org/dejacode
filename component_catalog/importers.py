@@ -8,6 +8,7 @@
 
 import json
 import os
+from contextlib import suppress
 from urllib.parse import urlparse
 
 from django import forms
@@ -194,14 +195,12 @@ class ComponentImportForm(
         version = self.normalize_version(data.get(self.add_prefix("version"), "").strip())
 
         if not instance:  # No instance given, let's match our component
-            try:
+            with suppress(Component.DoesNotExist):
                 instance = Component.objects.get(
                     name=data.get(self.add_prefix("name")).strip(),
                     version=version,
                     dataspace=self.dataspace,
                 )
-            except Component.DoesNotExist:
-                pass
 
         return data, instance
 
@@ -479,14 +478,12 @@ class SubcomponentImportForm(
 
         # No instance given, let's find a possible matching Subcomponent
         if not instance and (parent and child):
-            try:
+            with suppress(Subcomponent.DoesNotExist):
                 instance = Subcomponent.objects.get(
                     parent=parent,
                     child=child,
                     dataspace=self.dataspace,
                 )
-            except Subcomponent.DoesNotExist:
-                pass
 
         return data, instance
 

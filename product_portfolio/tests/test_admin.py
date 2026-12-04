@@ -93,7 +93,7 @@ class ProductPortfolioAdminsTestCase(TestCase):
         response = self.client.get(url, follow=True)
         self.assertRedirects(response, reverse("admin:index"))
         expected = (
-            f'<li class="grp-warning">product with ID “{alternate_p1.id}” doesn’t exist.'
+            f'<li class="grp-warning">product with ID “{alternate_p1.id}” doesn\u2019t exist.'
             f" Perhaps it was deleted?</li>"
         )
         self.assertContains(response, expected, html=True)

@@ -179,14 +179,12 @@ class ProductComponentImportForm(ProductRelationshipMixin):
 
         # No instance given, let's find a possible matching ProductComponent
         if not instance and product and component:
-            try:
+            with suppress(ProductComponent.DoesNotExist):
                 instance = ProductComponent.objects.get(
                     product=product,
                     component=component,
                     dataspace=self.dataspace,
                 )
-            except ProductComponent.DoesNotExist:
-                pass
 
         return data, instance
 
@@ -249,14 +247,12 @@ class ProductPackageImportForm(ProductRelationshipMixin):
 
         # No instance given, let's find a possible matching ProductPackage
         if not instance and product and package:
-            try:
+            with suppress(ProductPackage.DoesNotExist):
                 instance = ProductPackage.objects.get(
                     product=product,
                     package=package,
                     dataspace=self.dataspace,
                 )
-            except ProductPackage.DoesNotExist:
-                pass
 
         return data, instance
 
@@ -342,14 +338,12 @@ class CodebaseResourceImportForm(CleanProductMixin, BaseImportModelForm):
             product = None
 
         if not instance and product:  # No instance given, let's match our CodebaseResource
-            try:
+            with suppress(CodebaseResource.DoesNotExist):
                 instance = CodebaseResource.objects.get(
                     product=product,
                     path=path,
                     dataspace=self.dataspace,
                 )
-            except CodebaseResource.DoesNotExist:
-                pass
 
         return data, instance
 

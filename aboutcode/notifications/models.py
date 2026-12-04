@@ -67,7 +67,7 @@ class AbstractWebhookSubscription(models.Model):
 
     def get_slack_payload(self, context):
         """Return a Slack-specific payload, or None to fall back to get_payload."""
-        return None
+        return
 
     def create_delivery(self, payload, context):
         raise NotImplementedError

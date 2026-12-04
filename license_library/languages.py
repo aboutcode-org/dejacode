@@ -584,7 +584,7 @@ LANG_INFO = {
         "bidi": False,
         "code": "uz",
         "name": "Uzbek",
-        "name_local": "oʻzbek tili",
+        "name_local": "o\u02bbzbek tili",
     },
     "vi": {
         "bidi": False,
