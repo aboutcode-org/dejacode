@@ -49,6 +49,40 @@ Product model
 * **Vulnerabilities risk threshold** - A risk value between 0.0 and 10.0 used to
   prioritize and control the level of attention to vulnerabilities.
 
+.. _data_model_component_package:
+
+Components and Packages
+-----------------------
+
+A **Package** is a specific software file, such as a source archive, a Python wheel or
+a Maven JAR. It is identified by its filename, its download URL, and its Package URL
+(purl).
+
+A **Component** is a software project at a given version, for example ``Django 5.2``.
+Its name and version are unique in a Dataspace. A Component can contain
+Subcomponents.
+
+The main differences are:
+
+* **Scope** - A Package is one concrete file. A Component is a logical unit, usually
+  released as several files: it can group the source and binary Packages of the same
+  release.
+
+* **Data** - A Package holds file-level data: size, checksums, release date, and the
+  values detected by a scan. A Component holds project-level data, reviewed once for
+  all its Packages: owner, type, legal review, and acceptable linkages.
+
+* **Scans and vulnerabilities** - ScanCode.io scans a Package from its download URL,
+  and VulnerableCode reports the vulnerabilities of a Package from its purl.
+
+* **Product inventory** - Both can be added to a Product inventory. The
+  :guilabel:`Add custom Component` action adds a Component known only by its name and
+  version, without a matching Component in the catalog.
+
+The :guilabel:`Import SBOM` and :guilabel:`Import Package manifests` actions create
+Packages. Create a Component when a project needs to be documented once and reused across its
+Packages and Products.
+
 .. _data_model_package:
 
 Package model
