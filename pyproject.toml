@@ -88,9 +88,6 @@ dependencies = [
     "idna==3.21",
     "charset-normalizer==3.5.3",
     "pyyaml==6.0.4",
-    # Build requirement of the PyYAML sdist: PyYAML publishes no cp315 wheel, so pip
-    # builds it from source, and the offline install needs Cython in thirdparty/dist.
-    # libyaml-dev in the Dockerfile enables the PyYAML C extension.
     # Markdown
     "markdown==3.11.4",
     "bleach==6.4.0",
