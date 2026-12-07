@@ -36,7 +36,6 @@ RUN apt-get update \
       build-essential \
       libldap2-dev \
       libsasl2-dev \
-      libyaml-dev \
       slapd \
       ldap-utils \
       libpq5 \

@@ -129,16 +129,6 @@ wheels = [
 ]
 
 [[package]]
-name = "cython"
-version = "3.3.1"
-source = { registry = "thirdparty/dist" }
-wheels = [
-    { path = "cython-3.3.1-cp315-cp315-macosx_11_0_arm64.whl" },
-    { path = "cython-3.3.1-cp315-cp315-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl" },
-    { path = "cython-3.3.1-cp315-cp315-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl" },
-]
-
-[[package]]
 name = "defusedxml"
 version = "0.7.1"
 source = { registry = "thirdparty/dist" }
@@ -163,7 +153,6 @@ dependencies = [
     { name = "crispy-bootstrap5" },
     { name = "croniter" },
     { name = "cyclonedx-python-lib" },
-    { name = "cython" },
     { name = "defusedxml" },
     { name = "django" },
     { name = "django-altcha" },
@@ -240,7 +229,6 @@ requires-dist = [
     { name = "crispy-bootstrap5", specifier = "==2026.9" },
     { name = "croniter", specifier = "==7.0.0" },
     { name = "cyclonedx-python-lib", specifier = "==11.14.0" },
-    { name = "cython", specifier = "==3.3.1" },
     { name = "defusedxml", specifier = "==0.7.1" },
     { name = "django", specifier = "==6.1.4" },
     { name = "django-altcha", specifier = "==1.0.0" },
@@ -280,7 +268,7 @@ requires-dist = [
     { name = "python-dateutil", specifier = "==4.0.0" },
     { name = "python-ldap", specifier = "==3.4.8" },
     { name = "pytz", specifier = "==2026.6" },
-    { name = "pyyaml", specifier = "==6.0.3" },
+    { name = "pyyaml", specifier = "==6.0.4" },
     { name = "qrcode", specifier = "==8.2" },
     { name = "redis", specifier = "==8.2.0" },
     { name = "requests", specifier = "==2.34.2" },
@@ -702,9 +690,13 @@ wheels = [
 
 [[package]]
 name = "pyyaml"
-version = "6.0.3"
+version = "6.0.4"
 source = { registry = "thirdparty/dist" }
-sdist = { path = "pyyaml-6.0.3.tar.gz" }
+wheels = [
+    { path = "pyyaml-6.0.4-cp315-cp315-macosx_11_0_arm64.whl" },
+    { path = "pyyaml-6.0.4-cp315-cp315-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl" },
+    { path = "pyyaml-6.0.4-cp315-cp315-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl" },
+]
 
 [[package]]
 name = "qrcode"
