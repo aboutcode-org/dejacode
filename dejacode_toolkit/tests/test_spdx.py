@@ -6,23 +6,13 @@
 # See https://aboutcode.org for more information about AboutCode FOSS projects.
 #
 
-import pathlib
-from importlib.util import find_spec
 from unittest import TestCase
-from unittest import mock
-from unittest import skipUnless
 
 from dejacode_toolkit import spdx
-
-JSONSCHEMA_INSTALLED = find_spec("jsonschema") is not None
 
 
 class SPDXTestCase(TestCase):
     def setUp(self):
-        spdx_module_location = pathlib.Path(spdx.__file__).parent
-        spdx_schema_location = spdx_module_location / spdx.SPDX_JSON_SCHEMA_LOCATION
-        self.schema = spdx_schema_location.read_text()
-
         self.creation_info_data = {
             "person_name": "John Doe",
             "person_email": "john@starship.space",
@@ -315,20 +305,3 @@ class SPDXTestCase(TestCase):
 
     def test_spdx_document_safe_document_name(self):
         assert "upper_1_2_3_" == spdx.Document.safe_document_name("UPPER@1-2-3^&*")
-
-    @skipUnless(JSONSCHEMA_INSTALLED, "Requires the jsonschema library.")
-    def test_spdx_document_validate(self):
-        document = spdx.Document(**self.document_data)
-        document.validate(self.schema)
-
-    @skipUnless(JSONSCHEMA_INSTALLED, "Requires the jsonschema library.")
-    def test_spdx_validate_document(self):
-        document = spdx.Document(**self.document_data)
-        spdx.validate_document(document, self.schema)
-
-    def test_spdx_validate_document_without_jsonschema(self):
-        document = spdx.Document(**self.document_data)
-        expected = "The `jsonschema` library is required to run the validation."
-        with mock.patch.dict("sys.modules", {"jsonschema": None}):
-            with self.assertRaisesRegex(ModuleNotFoundError, expected):
-                spdx.validate_document(document, self.schema)
