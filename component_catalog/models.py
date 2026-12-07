@@ -1514,7 +1514,7 @@ class Subcomponent(
             "side of the OR relationship. The relationship words (OR, AND) can be combined as "
             "needed, and the use of parentheses can be applied to clarify the meaning; for "
             'example "((license-key-a AND license-key-b) OR (license-key-c))". An exception '
-            'to a license can be expressed as \u201clicense-key WITH license-exception-key".'
+            'to a license can be expressed as "license-key WITH license-exception-key".'
         ),
     )
 
