@@ -15,10 +15,6 @@ from datetime import datetime
 
 SPDX_SPEC_VERSION = "2.3"
 SPDX_LICENSE_LIST_VERSION = "3.18"
-SPDX_JSON_SCHEMA_LOCATION = "spdx-schema-2.3.json"
-SPDX_JSON_SCHEMA_URL = (
-    "https://raw.githubusercontent.com/spdx/spdx-spec/v2.3/schemas/spdx-schema.json"
-)
 
 """
 Generate SPDX Documents
@@ -26,7 +22,6 @@ Generate SPDX Documents
 
 Usage:
 
-import pathlib
 from dejacode_toolkit import spdx
 
 creation_info = spdx.CreationInfo(
@@ -72,10 +67,6 @@ document = spdx.Document(
 
 # Display document content:
 print(document.as_json())
-
-# Validate document
-schema = pathlib.Path(spdx.SPDX_JSON_SCHEMA_LOCATION).read_text()
-document.validate(schema)
 
 # Write document to a file:
 with open("document_name.spdx.json", "w") as f:
@@ -438,29 +429,3 @@ class Document:
     def safe_document_name(name):
         """Convert provided `name` to a safe SPDX document name."""
         return re.sub("[^A-Za-z0-9.]+", "_", name).lower()
-
-    def validate(self, schema):
-        """Check the validation of this SPDX document."""
-        return validate_document(document=self.as_dict(), schema=schema)
-
-
-def validate_document(document, schema):
-    """Validate an SPDX document. Requires the `jsonschema` library."""
-    try:
-        import jsonschema
-    except ModuleNotFoundError as error:
-        raise ModuleNotFoundError(
-            "The `jsonschema` library is required to run the validation.\n"
-            "Install with: `pip install jsonschema`",
-            name="jsonschema",
-        ) from error
-
-    if isinstance(document, str):
-        document = json.loads(document)
-    if isinstance(document, Document):
-        document = document.as_dict()
-
-    if isinstance(schema, str):
-        schema = json.loads(schema)
-
-    jsonschema.validate(instance=document, schema=schema)
