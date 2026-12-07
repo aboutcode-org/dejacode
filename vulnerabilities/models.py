@@ -661,9 +661,8 @@ class VulnerabilityAnalysis(
             "is_reachable",
         ]
         for field_name in fields_to_clone:
-            field_value = getattr(self, field_name, None)
-            if field_value is not None:
-                setattr(target_analysis, field_name, field_value)
+            setattr(target_analysis, field_name, getattr(self, field_name))
 
+        target_analysis.applied_by_preset = None
         target_analysis.save()
         return target_analysis

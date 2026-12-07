@@ -27,6 +27,8 @@ from vulnerabilities.models import VulnerabilityAnalysis
 from vulnerabilities.models import get_risk_level
 from vulnerabilities.tests import make_vulnerability
 from vulnerabilities.tests import make_vulnerability_analysis
+from vulnerabilities.triage.engine import apply_preset_for_vulnerabilities
+from vulnerabilities.triage.tests import make_analysis_preset
 
 
 # Command used to regenerate the idna_3.6_response.json test fixture:
@@ -412,6 +414,53 @@ class VulnerabilitiesModelsTestCase(TestCase):
         analysis1.update(state=VulnerabilityAnalysis.State.EXPLOITABLE)
         new_analysis = analysis1.propagate(product2.uuid, self.super_user)
         self.assertEqual(VulnerabilityAnalysis.State.EXPLOITABLE, new_analysis.state)
+
+    def test_vulnerability_model_vulnerability_propagate_clears_applied_by_preset(self):
+        product_package1 = make_product_package(make_product(self.dataspace))
+        package = product_package1.package
+        vulnerability1 = make_vulnerability(dataspace=self.dataspace, affecting=package)
+        analysis1 = make_vulnerability_analysis(
+            product_package1, vulnerability1, state=VulnerabilityAnalysis.State.EXPLOITABLE
+        )
+
+        product2 = make_product(self.dataspace)
+        make_product_package(product2, package=package)
+        preset = make_analysis_preset(self.dataspace)
+        apply_preset_for_vulnerabilities(preset, product2, [vulnerability1.pk])
+        target_analysis = VulnerabilityAnalysis.objects.get(product=product2)
+        self.assertEqual(preset, target_analysis.applied_by_preset)
+
+        propagated_analysis = analysis1.propagate(product2.uuid, self.super_user)
+        self.assertEqual(target_analysis.pk, propagated_analysis.pk)
+        propagated_analysis.refresh_from_db()
+        self.assertIsNone(propagated_analysis.applied_by_preset)
+        self.assertEqual(self.super_user, propagated_analysis.last_modified_by)
+
+        # The propagated analysis is now user-owned: triage leaves it untouched.
+        apply_preset_for_vulnerabilities(preset, product2, [vulnerability1.pk])
+        propagated_analysis.refresh_from_db()
+        self.assertEqual(VulnerabilityAnalysis.State.EXPLOITABLE, propagated_analysis.state)
+
+    def test_vulnerability_model_vulnerability_propagate_clears_empty_fields(self):
+        product_package1 = make_product_package(make_product(self.dataspace))
+        vulnerability1 = make_vulnerability(dataspace=self.dataspace)
+        analysis1 = make_vulnerability_analysis(
+            product_package1, vulnerability1, responses=None, is_reachable=None
+        )
+
+        product2 = make_product(self.dataspace)
+        product_package2 = make_product_package(product2, package=product_package1.package)
+        make_vulnerability_analysis(
+            product_package2,
+            vulnerability1,
+            responses=[VulnerabilityAnalysis.Response.WILL_NOT_FIX],
+            is_reachable=False,
+        )
+
+        propagated_analysis = analysis1.propagate(product2.uuid, self.super_user)
+        propagated_analysis.refresh_from_db()
+        self.assertIsNone(propagated_analysis.responses)
+        self.assertIsNone(propagated_analysis.is_reachable)
 
     def test_vulnerability_model_get_risk_level(self):
         self.assertEqual("", get_risk_level(None))

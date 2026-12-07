@@ -316,3 +316,19 @@ class VulnerabilitiesAPITestCase(MaxQueryMixin, TestCase):
         self.assertFalse(response.data["is_reachable"])
         analysis1.refresh_from_db()
         self.assertFalse(analysis1.is_reachable)
+
+    def test_api_vulnerability_analysis_endpoint_patch_clears_applied_by_preset(self):
+        self.client.login(username="super_user", password="secret")
+        preset = make_analysis_preset(self.dataspace, state=AnalysisPreset.State.NOT_AFFECTED)
+        apply_preset_for_vulnerabilities(preset, self.product1, [self.vulnerability1.pk])
+        analysis = VulnerabilityAnalysis.objects.get(vulnerability=self.vulnerability1)
+        self.assertEqual(preset, analysis.applied_by_preset)
+        detail_url = reverse("api_v2:vulnerabilityanalysis-detail", args=[analysis.uuid])
+
+        data = {"state": VulnerabilityAnalysis.State.EXPLOITABLE}
+        response = self.client.patch(detail_url, data, content_type="application/json")
+        self.assertEqual(status.HTTP_200_OK, response.status_code)
+        self.assertIsNone(response.data["applied_by_preset"])
+        analysis.refresh_from_db()
+        self.assertIsNone(analysis.applied_by_preset)
+        self.assertEqual(VulnerabilityAnalysis.State.EXPLOITABLE, analysis.state)
