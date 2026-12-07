@@ -9,6 +9,8 @@
   - `compose.yml` and `compose.demo.yml` (the `ghcr.io/aboutcode-org/dejacode:vx.x.x` image tag)
   - `CHANGELOG.rst` (set date)
 - Refresh `uv.lock` with `uvx uv lock` and check it with `uvx uv lock --check`
+- Update the `PYTHON_IMAGE` version and digest in `Dockerfile` for the base image
+  security fixes: `docker buildx imagetools inspect python:<version>-slim-trixie`
 - Commit and push this branch
 - Create a PR and merge once approved
 - Tag and push that tag. This will trigger the `create-github-release.yml`

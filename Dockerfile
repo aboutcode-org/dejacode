@@ -6,7 +6,26 @@
 # See https://aboutcode.org for more information about AboutCode FOSS projects.
 #
 
-FROM python:3.15-slim-trixie
+ARG PYTHON_IMAGE=python:3.15.2-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
+
+# Build stage: compilers and headers never reach the final image.
+FROM ${PYTHON_IMAGE} AS builder
+
+# Build requirements of python-ldap, the only dependency built from source
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      build-essential \
+      libldap2-dev \
+      libsasl2-dev \
+ && rm -rf /var/lib/apt/lists/*
+
+ENV VENV_LOCATION=/opt/dejacode/.venv
+RUN python -m venv $VENV_LOCATION
+COPY pyproject.toml /tmp/build/
+COPY ./thirdparty/dist/ /tmp/build/thirdparty/dist/
+RUN $VENV_LOCATION/bin/pip install --find-links=/tmp/build/thirdparty/dist/ --no-index --no-cache-dir /tmp/build
+
+FROM ${PYTHON_IMAGE}
 
 LABEL org.opencontainers.image.source="https://github.com/aboutcode-org/dejacode"
 LABEL org.opencontainers.image.description="DejaCode"
@@ -33,13 +52,11 @@ ENV PYTHONPATH=$APP_DIR
 # OS requirements
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      build-essential \
-      libldap2-dev \
-      libsasl2-dev \
+      libldap2 \
+      libsasl2-2 \
       slapd \
       ldap-utils \
       libpq5 \
-      git \
       wait-for-it \
  && apt-get clean \
  && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
@@ -58,15 +75,10 @@ USER $APP_USER
 # Create directories for static and media files
 RUN mkdir -p /var/$APP_NAME/static/ /var/$APP_NAME/media/
 
-# Create the virtualenv
-RUN python -m venv $VENV_LOCATION
+# Copy the virtualenv built in the builder stage
+COPY --from=builder $VENV_LOCATION $VENV_LOCATION
 # Enable the virtualenv, similar effect as "source activate"
 ENV PATH=$VENV_LOCATION/bin:$PATH
 
-# Install the dependencies before the codebase COPY for proper Docker layer caching
-COPY --chown=$APP_USER:$APP_USER pyproject.toml $APP_DIR/
-COPY --chown=$APP_USER:$APP_USER ./thirdparty/dist/ $APP_DIR/thirdparty/dist/
-RUN pip install --find-links=$APP_DIR/thirdparty/dist/ --no-index --no-cache-dir .
-
 # Copy the codebase and set the proper permissions for the APP_USER
-COPY --chown=$APP_USER:$APP_USER . $APP_DIR
+COPY --chown=$APP_USER:$APP_USER --exclude=thirdparty/ . $APP_DIR
