@@ -665,5 +665,6 @@ class VulnerabilityAnalysis(
             if field_value is not None:
                 setattr(target_analysis, field_name, field_value)
 
+        target_analysis.applied_by_preset = None
         target_analysis.save()
         return target_analysis

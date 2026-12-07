@@ -188,6 +188,10 @@ class VulnerabilityAnalysisSerializer(DataspacedSerializer, serializers.ModelSer
             },
         }
 
+    def update(self, instance, validated_data):
+        instance.applied_by_preset = None
+        return super().update(instance, validated_data)
+
 
 class VulnerabilityAnalysisFilterSet(DataspacedAPIFilterSet):
     uuid = MultipleUUIDFilter()
