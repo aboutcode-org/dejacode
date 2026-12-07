@@ -7,6 +7,7 @@
 #
 
 import io
+import uuid
 from unittest import TestCase
 from unittest.mock import MagicMock
 from unittest.mock import patch
@@ -23,6 +24,7 @@ def make_dataspace(vulnerablecode_url="https://public.vulnerablecode.io"):
     config = MagicMock()
     config.vulnerablecode_url = vulnerablecode_url
     dataspace = MagicMock()
+    dataspace.uuid = uuid.uuid4()
     dataspace.get_configuration.return_value = config
     return dataspace
 
