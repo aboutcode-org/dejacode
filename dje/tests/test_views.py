@@ -12,7 +12,6 @@ from django.contrib.admin.options import get_content_type_for_model
 from django.contrib.auth.models import Group
 from django.contrib.contenttypes.models import ContentType
 from django.core import mail
-from django.core.exceptions import ObjectDoesNotExist
 from django.core.paginator import Paginator
 from django.shortcuts import resolve_url
 from django.test import TestCase
@@ -21,6 +20,7 @@ from django.urls import reverse
 
 from guardian.shortcuts import assign_perm
 
+from dje.models import APIToken
 from dje.models import Dataspace
 from dje.models import DataspaceConfiguration
 from dje.models import History
@@ -320,9 +320,7 @@ class DJEViewsTestCase(TestCase):
 
         response = self.client.post(url, follow=True)
         self.user.refresh_from_db()
-        message = "DejacodeUser has no api_token"
-        with self.assertRaisesMessage(ObjectDoesNotExist, message):
-            self.user.api_token
+        self.assertFalse(APIToken.objects.filter(user=self.user).exists())
 
         message = list(response.context["messages"])[0].message
         self.assertEqual("API key revoked.", message)

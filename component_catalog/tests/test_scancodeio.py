@@ -342,7 +342,7 @@ class ScanCodeIOTestCase(TestCase):
         scancodeio = ScanCodeIO(self.dataspace)
 
         mock_request_get.return_value = None
-        with self.assertRaises(Exception):
+        with self.assertRaisesMessage(Exception, "Error fetching results"):
             scancodeio.fetch_project_packages(project_uuid="abcd")
 
         mock_request_get.return_value = {
