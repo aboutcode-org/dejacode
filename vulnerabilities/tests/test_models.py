@@ -441,6 +441,27 @@ class VulnerabilitiesModelsTestCase(TestCase):
         propagated_analysis.refresh_from_db()
         self.assertEqual(VulnerabilityAnalysis.State.EXPLOITABLE, propagated_analysis.state)
 
+    def test_vulnerability_model_vulnerability_propagate_clears_empty_fields(self):
+        product_package1 = make_product_package(make_product(self.dataspace))
+        vulnerability1 = make_vulnerability(dataspace=self.dataspace)
+        analysis1 = make_vulnerability_analysis(
+            product_package1, vulnerability1, responses=None, is_reachable=None
+        )
+
+        product2 = make_product(self.dataspace)
+        product_package2 = make_product_package(product2, package=product_package1.package)
+        make_vulnerability_analysis(
+            product_package2,
+            vulnerability1,
+            responses=[VulnerabilityAnalysis.Response.WILL_NOT_FIX],
+            is_reachable=False,
+        )
+
+        propagated_analysis = analysis1.propagate(product2.uuid, self.super_user)
+        propagated_analysis.refresh_from_db()
+        self.assertIsNone(propagated_analysis.responses)
+        self.assertIsNone(propagated_analysis.is_reachable)
+
     def test_vulnerability_model_get_risk_level(self):
         self.assertEqual("", get_risk_level(None))
         self.assertEqual("", get_risk_level(0.0))
