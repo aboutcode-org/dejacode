@@ -799,15 +799,15 @@ def component_mixin_factory(verbose_name):
                 return f"{self.name} {self.version}"
             return self.name
 
+        def get_absolute_url(self):
+            return self.get_url("details")
+
         def get_url(self, name, params=None):
             if not params:
                 params = [self.dataspace.name, quote_plus(self.name)]
                 if self.version:
                     params.append(quote_plus(self.version))
             return super().get_url(name, params)
-
-        def get_absolute_url(self):
-            return self.get_url("details")
 
         def get_change_url(self):
             return self.get_url("change")
@@ -1514,7 +1514,7 @@ class Subcomponent(
             "side of the OR relationship. The relationship words (OR, AND) can be combined as "
             "needed, and the use of parentheses can be applied to clarify the meaning; for "
             'example "((license-key-a AND license-key-b) OR (license-key-c))". An exception '
-            'to a license can be expressed as “license-key WITH license-exception-key".'
+            'to a license can be expressed as "license-key WITH license-exception-key".'
         ),
     )
 
@@ -2058,6 +2058,9 @@ class Package(
         self.enforce_identifier()
         super().save(*args, **kwargs)
 
+    def get_absolute_url(self):
+        return self.get_url("details", include_identifier=True)
+
     def enforce_identifier(self):
         """Raise a error if an identifier, package_url or filename, is not set."""
         if not self.identifier:
@@ -2122,9 +2125,6 @@ class Package(
                 # For the URL, using plain_package_url for simplification
                 params.insert(1, self.plain_package_url or self.filename)
         return super().get_url(name, params)
-
-    def get_absolute_url(self):
-        return self.get_url("details", include_identifier=True)
 
     @property
     def details_url(self):

@@ -413,7 +413,7 @@ class Filter(DataspacedModel):
         if value == BooleanSelect.ALL_CHOICE_VALUE:
             return
 
-        # Hack to support special values for date filtering, such as "past_7_days"
+        # Support special values for date filtering, such as "past_7_days"
         if value in [choice[0] for choice in DATE_FILTER_CHOICES]:
             value = DateFieldFilterSelect().value_from_datadict(
                 data={"value": value}, files=None, name="value"

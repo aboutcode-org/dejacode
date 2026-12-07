@@ -431,7 +431,7 @@ def cleanup_nix_store():
         docker_path = shutil.which("docker")
         if not docker_path:
             print("Error: docker command not found. Make sure docker is installed.")
-            return None
+            return
         subprocess.run([docker_path, "volume", "rm", "nix-store"], check=True, capture_output=True)  # noqa: S603
         print("Cleaned up nix-store volume.")
     except subprocess.CalledProcessError as e:

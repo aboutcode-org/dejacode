@@ -9,7 +9,6 @@
 import json
 import os
 from collections import namedtuple
-from itertools import zip_longest
 
 from django.core.cache import caches
 from django.core.exceptions import ValidationError
@@ -339,13 +338,6 @@ class LicenseExpressionDjeTestCase(TestCase):
         self.assertEqual(expected, expression_as_html)
 
 
-def _print_sequence_diff(left, right):
-    for lft, rht in zip_longest(left.split(), right.split()):
-        if lft == rht:
-            continue
-        print("left:", lft, "!= right:", rht)
-
-
 class LicenseExpressionDataTestCase(TestCase):
     def check_parse(self, keyword, expression_items, keys, licenses):
         expression = keyword.join(expression_items)
@@ -357,9 +349,7 @@ class LicenseExpressionDataTestCase(TestCase):
             validate_strict=False,
             include_available=False,
         )
-        if expected != result:
-            _print_sequence_diff(expected, result)
-            self.assertEqual(expected, result)
+        self.assertEqual(expected, result)
 
     def test_normalize_and_validate_expression_on_all_licenses(self):
         # See testfiles/all_licenses.py to recreate this test data set
@@ -441,9 +431,7 @@ class LicenseExpressionDataTestCase(TestCase):
             validate_strict=False,
             include_available=False,
         )
-        if expected != result:
-            _print_sequence_diff(expected, result)
-            self.assertEqual(expected, result)
+        self.assertEqual(expected, result)
 
         expression = " or ".join(" with ".join([x, y]) for x, y in zip(keys, names))
         expected = " OR ".join(" WITH ".join([x, y]) for x, y in zip(keys, keys))
@@ -454,6 +442,4 @@ class LicenseExpressionDataTestCase(TestCase):
             validate_strict=False,
             include_available=False,
         )
-        if expected != result:
-            _print_sequence_diff(expected, result)
-            self.assertEqual(expected, result)
+        self.assertEqual(expected, result)

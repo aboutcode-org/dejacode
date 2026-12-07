@@ -11,7 +11,7 @@ from django.core.management.base import BaseCommand
 from django.core.management.base import CommandError
 
 # WARNING: This import is required to register the checks
-from dje.management.commands import checks  # noqa
+from dje.management.commands import checks  # noqa: F401
 from dje.models import Dataspace
 
 

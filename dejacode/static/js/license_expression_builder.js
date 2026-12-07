@@ -97,7 +97,7 @@ if (typeof(grp) !== 'undefined') {
 
             // Controls how list items are generated.
             // Function that takes two parameters, the first one being the suggestion text and
-            // the second one the user’s input and returns a list item.
+            // the second one the user's input and returns a list item.
             item: function(text, input) {
                 return Awesomplete.ITEM(text, input.match(/[^\s]*$/)[0]);
             },

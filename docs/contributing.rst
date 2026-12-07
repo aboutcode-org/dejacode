@@ -18,7 +18,7 @@ resources to help you get started.
 Do Your Homework
 ----------------
 
-Before adding a contribution or creating a new issue, take a look at the project’s
+Before adding a contribution or creating a new issue, take a look at the project's
 `README <https://github.com/aboutcode-org/dejacode#readme>`_, read through our
 `documentation <https://dejacode.readthedocs.io/en/latest/>`_,
 and browse existing `issues <https://github.com/aboutcode-org/dejacode/issues>`_,

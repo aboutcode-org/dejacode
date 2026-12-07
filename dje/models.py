@@ -846,14 +846,23 @@ class DataspacedModel(DataspaceForeignKeyValidationMixin, models.Model):
     # using the Django "System check framework".
     objects = DataspacedManager()
 
+    class Meta:
+        abstract = True
+
+    def save(self, *args, **kwargs):
+        """Enforces related object to share the same Dataspace as self."""
+        # A `copy` argument is provided when calling save() from the copy.
+        # It needs to be poped before calling the super().save()
+        kwargs.pop("copy", None)
+
+        self.clean_extra_spaces_in_identifier_fields()
+        super().save(*args, **kwargs)
+
     def get_dataspace(self):
         return self.dataspace
 
     get_dataspace.short_description = _("Dataspace")
     get_dataspace.admin_order_field = "dataspace"
-
-    class Meta:
-        abstract = True
 
     def natural_key(self):
         return self.dataspace.name, self.uuid
@@ -897,15 +906,6 @@ class DataspacedModel(DataspaceForeignKeyValidationMixin, models.Model):
             )
 
         return errors
-
-    def save(self, *args, **kwargs):
-        """Enforces related object to share the same Dataspace as self."""
-        # A `copy` argument is provided when calling save() from the copy.
-        # It needs to be poped before calling the super().save()
-        kwargs.pop("copy", None)
-
-        self.clean_extra_spaces_in_identifier_fields()
-        super().save(*args, **kwargs)
 
     @classmethod
     def model_fields(cls):

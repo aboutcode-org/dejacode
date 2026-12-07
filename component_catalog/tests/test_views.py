@@ -2561,7 +2561,7 @@ class PackageUserViewsTestCase(MaxQueryMixin, TestCase):
         self.assertContains(response, expected_label)
         self.assertContains(response, 'data-bs-target="#key-files-modal"')
         self.assertContains(response, 'data-filename="LICENSE"')
-        self.assertContains(response, 'data-size="1.4 KB"')
+        self.assertContains(response, 'data-size="1.4\u00a0KB"')
         self.assertContains(response, 'id="key-files-modal"')
         self.assertContains(response, 'data-matched-texts="Redistribution // Copyright')
 

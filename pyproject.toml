@@ -134,7 +134,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     # Linter and Validation
-    "ruff==0.15.14",
+    "ruff==0.17.6",
 ]
 
 [project.urls]
@@ -185,16 +185,44 @@ exclude = [
 [tool.ruff.lint]
 # Rules: https://docs.astral.sh/ruff/rules/
 select = [
-    "E",  # pycodestyle
-    "W",  # pycodestyle warnings
-    "D",  # pydocstyle
-    "F",  # Pyflakes
-    "UP", # pyupgrade
-    "S",  # flake8-bandit
-    "I",  # isort
-    "C9", # McCabe complexity
+    "E",       # pycodestyle
+    "W",       # pycodestyle warnings
+    "D",       # pydocstyle
+    "F",       # Pyflakes
+    "UP",      # pyupgrade
+    "S",       # flake8-bandit
+    "I",       # isort
+    "C9",      # McCabe complexity
+    "B006",    # mutable argument default
+    "B017",    # assertRaises(Exception)
+    "B018",    # useless expression
+    "DJ012",   # Django model body order
+    "FIX",     # flake8-fixme
+    "LOG",     # flake8-logging
+    "PGH",     # pygrep-hooks
+    "PLC2401", # non-ASCII name
+    "PLC2403", # non-ASCII import name
+    "PLE",     # Pylint errors
+    "RET501",  # explicit return None
+    "RUF001",  # ambiguous character in string
+    "RUF002",  # ambiguous character in docstring
+    "RUF003",  # ambiguous character in comment
+    "SIM105",  # contextlib.suppress
+    "SIM115",  # open() without context manager
+    "T10",     # flake8-debugger
+    "T20",     # print
+    "TID",     # flake8-tidy-imports
 ]
-ignore = ["UP032", "D1", "D203", "D205", "D212", "D400", "D415", "S308"]
+ignore = [
+    "UP032", # f-string, required for new code only
+    "D1",    # missing docstrings
+    "D203",  # blank line before class docstring, conflicts with D211
+    "D205",  # blank line after docstring summary
+    "D212",  # summary on the first docstring line, conflicts with D213
+    "D400",  # docstring summary ending with a period
+    "D415",  # docstring summary ending with punctuation
+    "S308",  # mark_safe(), each usage to audit
+]
 
 [tool.ruff.lint.isort]
 force-single-line = true
@@ -208,12 +236,17 @@ section-order = [
     "local-folder",
 ]
 
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"typing".msg = "Use the built-in types."
+
 [tool.ruff.lint.mccabe]
 max-complexity = 16
 
 [tool.ruff.lint.per-file-ignores]
 # Do not run bandit on test files.
 "**/tests/*" = ["S"]
-"dejacode_toolkit/csaf/*" = ["D", "UP", "E501", "F401"]
-"dejacode_toolkit/spdx.py" = ["UP"]
+"dejacode_toolkit/csaf/*" = ["D", "UP", "E501", "F401", "RUF001", "TID251"]
 "component_catalog/models.py" = ["C901"]
+# Command-line scripts write to the console.
+"etc/scripts/*" = ["T20"]
+"component_catalog/tests/testfiles/all_licenses.py" = ["T20"]

@@ -111,7 +111,7 @@ class DJESearchFilter(SearchFilter):
 
 
 class DJEOrderingFilter(OrderingFilter):
-    def get_default_valid_fields(self, queryset, view, context={}):
+    def get_default_valid_fields(self, queryset, view, context=None):
         """
         Force that no ordering fields are available by default,
         as opposed to *all* the fields when `ordering_fields` is `None`.

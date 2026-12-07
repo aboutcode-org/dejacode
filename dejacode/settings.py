@@ -778,7 +778,7 @@ AUTH_LDAP_BIND_PASSWORD = env.str("AUTH_LDAP_BIND_PASSWORD", default="")
 # The distinguished name of the search base.
 # AUTH_LDAP_USER_DN="ou=users,dc=example,dc=com"
 AUTH_LDAP_USER_DN = env.str("AUTH_LDAP_USER_DN", default="")
-# An optional filter string (e.g. ‘(objectClass=person)’).
+# An optional filter string (e.g. "(objectClass=person)").
 # In order to be valid, filterstr must be enclosed in parentheses.
 # AUTH_LDAP_USER_FILTERSTR="(uid=%(user)s)"
 AUTH_LDAP_USER_FILTERSTR = env.str("AUTH_LDAP_USER_FILTERSTR", default="")

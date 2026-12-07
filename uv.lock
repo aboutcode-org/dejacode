@@ -285,7 +285,7 @@ requires-dist = [
     { name = "redis", specifier = "==8.1.0" },
     { name = "requests", specifier = "==2.34.2" },
     { name = "rq", specifier = "==3.0.0" },
-    { name = "ruff", marker = "extra == 'dev'", specifier = "==0.15.14" },
+    { name = "ruff", marker = "extra == 'dev'", specifier = "==0.17.6" },
     { name = "saneyaml", specifier = "==0.6.1" },
     { name = "setuptools", specifier = "==84.2.1" },
     { name = "sortedcontainers", specifier = "==2.4.0" },
@@ -751,12 +751,12 @@ wheels = [
 
 [[package]]
 name = "ruff"
-version = "0.15.14"
+version = "0.17.6"
 source = { registry = "thirdparty/dist" }
 wheels = [
-    { path = "ruff-0.15.14-py3-none-macosx_11_0_arm64.whl" },
-    { path = "ruff-0.15.14-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl" },
-    { path = "ruff-0.15.14-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl" },
+    { path = "ruff-0.17.6-py3-none-macosx_11_0_arm64.whl" },
+    { path = "ruff-0.17.6-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl" },
+    { path = "ruff-0.17.6-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl" },
 ]
 
 [[package]]

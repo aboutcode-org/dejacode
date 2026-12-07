@@ -6,6 +6,7 @@
 # See https://aboutcode.org for more information about AboutCode FOSS projects.
 #
 
+from django.db import IntegrityError
 from django.test import TestCase
 
 from component_catalog.tests import make_package
@@ -119,7 +120,7 @@ class TriageRulesetModelTestCase(TestCase):
 
     def test_precedence_is_unique_per_dataspace(self):
         make_triage_ruleset(self.dataspace, precedence=500)
-        with self.assertRaises(Exception):
+        with self.assertRaises(IntegrityError):
             make_triage_ruleset(self.dataspace, precedence=500)
 
 
@@ -135,7 +136,7 @@ class ProductTriageRulesetModelTestCase(TestCase):
 
     def test_product_ruleset_pair_is_unique(self):
         make_product_triage_ruleset(self.product, ruleset=self.ruleset)
-        with self.assertRaises(Exception):
+        with self.assertRaises(IntegrityError):
             ProductTriageRuleset.objects.create(
                 product=self.product, ruleset=self.ruleset, dataspace=self.dataspace
             )

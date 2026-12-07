@@ -9,6 +9,7 @@
 import pathlib
 from importlib.util import find_spec
 from unittest import TestCase
+from unittest import mock
 from unittest import skipUnless
 
 from dejacode_toolkit import spdx
@@ -324,3 +325,10 @@ class SPDXTestCase(TestCase):
     def test_spdx_validate_document(self):
         document = spdx.Document(**self.document_data)
         spdx.validate_document(document, self.schema)
+
+    def test_spdx_validate_document_without_jsonschema(self):
+        document = spdx.Document(**self.document_data)
+        expected = "The `jsonschema` library is required to run the validation."
+        with mock.patch.dict("sys.modules", {"jsonschema": None}):
+            with self.assertRaisesRegex(ModuleNotFoundError, expected):
+                spdx.validate_document(document, self.schema)
