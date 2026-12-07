@@ -49,6 +49,21 @@ class ScanCodeIOTestCase(TestCase):
         self.package1.license_expression = "{} AND {}".format(self.license1.key, self.license2.key)
         self.package1.save()
 
+    @mock.patch("dejacode_toolkit.scancodeio.ScanCodeIO.request_post")
+    def test_scancodeio_submit_project_closes_upload_file(self, mock_request_post):
+        file_location = self.data / "all_licenses.json"
+        mock_request_post.return_value = {"uuid": "project_uuid"}
+
+        scancodeio = ScanCodeIO(self.dataspace)
+        response = scancodeio.submit_project(
+            "project", "scan_codebase", file_location, self.super_user.uuid
+        )
+
+        self.assertEqual({"uuid": "project_uuid"}, response)
+        upload_file = mock_request_post.call_args.kwargs["files"]["upload_file"]
+        self.assertEqual(str(file_location), upload_file.name)
+        self.assertTrue(upload_file.closed)
+
     @mock.patch("requests.head")
     @mock.patch("dejacode_toolkit.scancodeio.ScanCodeIO.submit_scan")
     def test_scancodeio_submit_scan_task(self, mock_submit_scan, mock_request_head):

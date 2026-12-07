@@ -89,9 +89,6 @@ class ScanCodeIO(BaseService):
             "pipeline": pipeline_name,
             "execute_now": execute_now,
         }
-        files = {
-            "upload_file": open(file_location, "rb"),
-        }
 
         webhook_url = get_webhook_url(
             "product_portfolio:import_packages_from_scancodeio", user_uuid
@@ -102,7 +99,9 @@ class ScanCodeIO(BaseService):
             f"{self.label}: submit pipeline={pipeline_name} "
             f'project_name="{project_name}" webhook_url="{webhook_url}"'
         )
-        return self.request_post(url=self.project_api_url, data=data, files=files)
+        with open(file_location, "rb") as upload_file:
+            files = {"upload_file": upload_file}
+            return self.request_post(url=self.project_api_url, data=data, files=files)
 
     def start_pipeline(self, run_url):
         start_pipeline_url = run_url + "start_pipeline/"
