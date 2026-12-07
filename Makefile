@@ -74,24 +74,27 @@ doc8:
 	uvx doc8==2.0.0 --max-line-length 100 --ignore-path docs/_build/ --quiet docs/
 
 typography:
-	@echo "-> Run typographic characters validation (dashes, curly quotes, no-break space)"
+	@echo "-> Run typographic characters validation (dashes, quotes, invisible spaces, minus sign)"
 	@LC_ALL=C git grep --untracked --line-number --extended-regexp \
-		"$$(printf '\342\200[\223\224\230\231\234\235]|\302\240')" \
-		-- '*.py' '*.html' '*.js' '*.rst' \
-		':!*/migrations/*' ':!*.min.js' ':!dejacode_toolkit/csaf/*' ':!CHANGELOG.rst'; \
+		"$$(printf '\342\200[\213\223\224\230\231\234\235\236\257]|\342\210\222|\302[\240\253\273]')" \
+		-- '*.py' '*.html' '*.js' '*.css' '*.rst' '*.md' '*.yml' '*.yaml' '*.toml' '*.sh' '*.txt' 'Dockerfile' \
+		':!*/migrations/*' ':!*.min.js' ':!*.min.css' ':!dejacode_toolkit/csaf/*' ':!CHANGELOG.rst'; \
 		test $$? -eq 1
+
+# Run the ruff wheel vendored in thirdparty/dist, not a download from PyPI.
+RUFF=uvx --no-index --find-links ./thirdparty/dist ruff==0.17.6
 
 valid:
 	@echo "-> Run Ruff format"
-	uvx ruff==0.17.6 format
+	${RUFF} format
 	@echo "-> Run Ruff linter"
-	uvx ruff==0.17.6 check --fix
+	${RUFF} check --fix
 
 check:
 	@echo "-> Run Ruff linter validation (pycodestyle, bandit, isort, and more)"
-	uvx ruff==0.17.6 check
+	${RUFF} check
 	@echo "-> Run Ruff format validation"
-	uvx ruff==0.17.6 format --check
+	${RUFF} format --check
 	@$(MAKE) doc8
 	@$(MAKE) typography
 
