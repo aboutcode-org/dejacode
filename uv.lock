@@ -59,20 +59,20 @@ wheels = [
 
 [[package]]
 name = "certifi"
-version = "2026.10.23"
+version = "2026.11.20"
 source = { registry = "thirdparty/dist" }
 wheels = [
-    { path = "certifi-2026.10.23-py3-none-any.whl" },
+    { path = "certifi-2026.11.20-py3-none-any.whl" },
 ]
 
 [[package]]
 name = "charset-normalizer"
-version = "3.5.2"
+version = "3.5.3"
 source = { registry = "thirdparty/dist" }
 wheels = [
-    { path = "charset_normalizer-3.5.2-cp315-cp315-macosx_10_15_universal2.whl" },
-    { path = "charset_normalizer-3.5.2-cp315-cp315-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl" },
-    { path = "charset_normalizer-3.5.2-cp315-cp315-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl" },
+    { path = "charset_normalizer-3.5.3-cp315-cp315-macosx_10_15_universal2.whl" },
+    { path = "charset_normalizer-3.5.3-cp315-cp315-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl" },
+    { path = "charset_normalizer-3.5.3-cp315-cp315-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl" },
 ]
 
 [[package]]
@@ -116,7 +116,7 @@ wheels = [
 
 [[package]]
 name = "cyclonedx-python-lib"
-version = "11.12.0"
+version = "11.14.0"
 source = { registry = "thirdparty/dist" }
 dependencies = [
     { name = "license-expression" },
@@ -125,7 +125,7 @@ dependencies = [
     { name = "sortedcontainers" },
 ]
 wheels = [
-    { path = "cyclonedx_python_lib-11.12.0-py3-none-any.whl" },
+    { path = "cyclonedx_python_lib-11.14.0-py3-none-any.whl" },
 ]
 
 [[package]]
@@ -233,19 +233,19 @@ requires-dist = [
     { name = "asgiref", specifier = "==3.13.0" },
     { name = "bleach", specifier = "==6.4.0" },
     { name = "boolean-py", specifier = "==5.0" },
-    { name = "certifi", specifier = "==2026.10.23" },
-    { name = "charset-normalizer", specifier = "==3.5.2" },
+    { name = "certifi", specifier = "==2026.11.20" },
+    { name = "charset-normalizer", specifier = "==3.5.3" },
     { name = "click", specifier = "==8.5.1" },
     { name = "confusable-homoglyphs", specifier = "==3.3.1" },
     { name = "crispy-bootstrap5", specifier = "==2026.9" },
     { name = "croniter", specifier = "==7.0.0" },
-    { name = "cyclonedx-python-lib", specifier = "==11.12.0" },
+    { name = "cyclonedx-python-lib", specifier = "==11.14.0" },
     { name = "cython", specifier = "==3.3.1" },
     { name = "defusedxml", specifier = "==0.7.1" },
-    { name = "django", specifier = "==6.1.3" },
+    { name = "django", specifier = "==6.1.4" },
     { name = "django-altcha", specifier = "==1.0.0" },
     { name = "django-auth-ldap", specifier = "==5.4.0" },
-    { name = "django-axes", specifier = "==9.0.0" },
+    { name = "django-axes", specifier = "==9.1.0" },
     { name = "django-crispy-forms", specifier = "==2.7" },
     { name = "django-debug-toolbar", specifier = "==8.0.0" },
     { name = "django-environ", specifier = "==0.14.0" },
@@ -258,33 +258,33 @@ requires-dist = [
     { name = "djangorestframework", specifier = "==3.18.3" },
     { name = "drf-yasg", specifier = "==1.21.15" },
     { name = "et-xmlfile", specifier = "==2.0.0" },
-    { name = "fakeredis", specifier = "==2.40.0" },
+    { name = "fakeredis", specifier = "==2.41.0" },
     { name = "gunicorn", specifier = "==27.0.1" },
-    { name = "idna", specifier = "==3.20" },
+    { name = "idna", specifier = "==3.21" },
     { name = "inflection", specifier = "==0.5.1" },
     { name = "license-expression", specifier = "==30.4.4" },
-    { name = "lxml", specifier = "==6.1.3" },
-    { name = "markdown", specifier = "==3.11.3" },
-    { name = "model-bakery", specifier = "==1.24.2" },
-    { name = "msgspec", specifier = "==0.22.0" },
-    { name = "odfdo", specifier = "==3.27.3" },
+    { name = "lxml", specifier = "==6.2.1" },
+    { name = "markdown", specifier = "==3.11.4" },
+    { name = "model-bakery", specifier = "==1.25.0" },
+    { name = "msgspec", specifier = "==0.23.0" },
+    { name = "odfdo", specifier = "==3.27.4" },
     { name = "openpyxl", specifier = "==3.1.5" },
     { name = "packageurl-python", specifier = "==0.17.6" },
-    { name = "packaging", specifier = "==26.3" },
+    { name = "packaging", specifier = "==26.4" },
     { name = "psycopg", specifier = "==3.3.9" },
     { name = "py-serializable", specifier = "==2.2.0" },
     { name = "pyasn1", specifier = "==0.6.5" },
     { name = "pyasn1-modules", specifier = "==0.4.2" },
-    { name = "pydantic", specifier = "==2.14.3" },
-    { name = "pydantic-core", specifier = "==2.50.4" },
+    { name = "pydantic", specifier = "==2.14.4" },
+    { name = "pydantic-core", specifier = "==2.50.5" },
     { name = "python-dateutil", specifier = "==4.0.0" },
     { name = "python-ldap", specifier = "==3.4.8" },
     { name = "pytz", specifier = "==2026.6" },
     { name = "pyyaml", specifier = "==6.0.3" },
     { name = "qrcode", specifier = "==8.2" },
-    { name = "redis", specifier = "==8.1.0" },
+    { name = "redis", specifier = "==8.2.0" },
     { name = "requests", specifier = "==2.34.2" },
-    { name = "rq", specifier = "==3.0.0" },
+    { name = "rq", specifier = "==3.0.1" },
     { name = "ruff", marker = "extra == 'dev'", specifier = "==0.17.6" },
     { name = "saneyaml", specifier = "==0.6.1" },
     { name = "setuptools", specifier = "==84.2.1" },
@@ -302,14 +302,14 @@ provides-extras = ["dev"]
 
 [[package]]
 name = "django"
-version = "6.1.3"
+version = "6.1.4"
 source = { registry = "thirdparty/dist" }
 dependencies = [
     { name = "asgiref" },
     { name = "sqlparse" },
 ]
 wheels = [
-    { path = "django-6.1.3-py3-none-any.whl" },
+    { path = "django-6.1.4-py3-none-any.whl" },
 ]
 
 [[package]]
@@ -338,14 +338,14 @@ wheels = [
 
 [[package]]
 name = "django-axes"
-version = "9.0.0"
+version = "9.1.0"
 source = { registry = "thirdparty/dist" }
 dependencies = [
     { name = "asgiref" },
     { name = "django" },
 ]
 wheels = [
-    { path = "django_axes-9.0.0-py3-none-any.whl" },
+    { path = "django_axes-9.1.0-py3-none-any.whl" },
 ]
 
 [[package]]
@@ -483,14 +483,14 @@ wheels = [
 
 [[package]]
 name = "fakeredis"
-version = "2.40.0"
+version = "2.41.0"
 source = { registry = "thirdparty/dist" }
 dependencies = [
     { name = "redis" },
     { name = "sortedcontainers" },
 ]
 wheels = [
-    { path = "fakeredis-2.40.0-py3-none-any.whl" },
+    { path = "fakeredis-2.41.0-py3-none-any.whl" },
 ]
 
 [[package]]
@@ -503,10 +503,10 @@ wheels = [
 
 [[package]]
 name = "idna"
-version = "3.20"
+version = "3.21"
 source = { registry = "thirdparty/dist" }
 wheels = [
-    { path = "idna-3.20-py3-none-any.whl" },
+    { path = "idna-3.21-py3-none-any.whl" },
 ]
 
 [[package]]
@@ -530,53 +530,53 @@ wheels = [
 
 [[package]]
 name = "lxml"
-version = "6.1.3"
+version = "6.2.1"
 source = { registry = "thirdparty/dist" }
 wheels = [
-    { path = "lxml-6.1.3-cp315-cp315-macosx_10_15_universal2.whl" },
-    { path = "lxml-6.1.3-cp315-cp315-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl" },
-    { path = "lxml-6.1.3-cp315-cp315-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl" },
+    { path = "lxml-6.2.1-cp315-cp315-macosx_10_15_universal2.whl" },
+    { path = "lxml-6.2.1-cp315-cp315-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl" },
+    { path = "lxml-6.2.1-cp315-cp315-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl" },
 ]
 
 [[package]]
 name = "markdown"
-version = "3.11.3"
+version = "3.11.4"
 source = { registry = "thirdparty/dist" }
 wheels = [
-    { path = "markdown-3.11.3-py3-none-any.whl" },
+    { path = "markdown-3.11.4-py3-none-any.whl" },
 ]
 
 [[package]]
 name = "model-bakery"
-version = "1.24.2"
+version = "1.25.0"
 source = { registry = "thirdparty/dist" }
 dependencies = [
     { name = "django" },
 ]
 wheels = [
-    { path = "model_bakery-1.24.2-py3-none-any.whl" },
+    { path = "model_bakery-1.25.0-py3-none-any.whl" },
 ]
 
 [[package]]
 name = "msgspec"
-version = "0.22.0"
+version = "0.23.0"
 source = { registry = "thirdparty/dist" }
 wheels = [
-    { path = "msgspec-0.22.0-cp315-cp315-macosx_11_0_arm64.whl" },
-    { path = "msgspec-0.22.0-cp315-cp315-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl" },
-    { path = "msgspec-0.22.0-cp315-cp315-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl" },
+    { path = "msgspec-0.23.0-cp315-cp315-macosx_11_0_arm64.whl" },
+    { path = "msgspec-0.23.0-cp315-cp315-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl" },
+    { path = "msgspec-0.23.0-cp315-cp315-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl" },
 ]
 
 [[package]]
 name = "odfdo"
-version = "3.27.3"
+version = "3.27.4"
 source = { registry = "thirdparty/dist" }
 dependencies = [
     { name = "lxml" },
     { name = "typing-extensions" },
 ]
 wheels = [
-    { path = "odfdo-3.27.3-py3-none-any.whl" },
+    { path = "odfdo-3.27.4-py3-none-any.whl" },
 ]
 
 [[package]]
@@ -600,10 +600,10 @@ wheels = [
 
 [[package]]
 name = "packaging"
-version = "26.3"
+version = "26.4"
 source = { registry = "thirdparty/dist" }
 wheels = [
-    { path = "packaging-26.3-py3-none-any.whl" },
+    { path = "packaging-26.4-py3-none-any.whl" },
 ]
 
 [[package]]
@@ -646,7 +646,7 @@ wheels = [
 
 [[package]]
 name = "pydantic"
-version = "2.14.3"
+version = "2.14.4"
 source = { registry = "thirdparty/dist" }
 dependencies = [
     { name = "annotated-types" },
@@ -655,20 +655,20 @@ dependencies = [
     { name = "typing-inspection" },
 ]
 wheels = [
-    { path = "pydantic-2.14.3-py3-none-any.whl" },
+    { path = "pydantic-2.14.4-py3-none-any.whl" },
 ]
 
 [[package]]
 name = "pydantic-core"
-version = "2.50.4"
+version = "2.50.5"
 source = { registry = "thirdparty/dist" }
 dependencies = [
     { name = "typing-extensions" },
 ]
 wheels = [
-    { path = "pydantic_core-2.50.4-cp315-cp315-macosx_11_0_arm64.whl" },
-    { path = "pydantic_core-2.50.4-cp315-cp315-manylinux2014_aarch64.manylinux_2_17_aarch64.whl" },
-    { path = "pydantic_core-2.50.4-cp315-cp315-manylinux2014_x86_64.manylinux_2_17_x86_64.whl" },
+    { path = "pydantic_core-2.50.5-cp315-cp315-macosx_11_0_arm64.whl" },
+    { path = "pydantic_core-2.50.5-cp315-cp315-manylinux2014_aarch64.manylinux_2_17_aarch64.whl" },
+    { path = "pydantic_core-2.50.5-cp315-cp315-manylinux2014_x86_64.manylinux_2_17_x86_64.whl" },
 ]
 
 [[package]]
@@ -716,10 +716,10 @@ wheels = [
 
 [[package]]
 name = "redis"
-version = "8.1.0"
+version = "8.2.0"
 source = { registry = "thirdparty/dist" }
 wheels = [
-    { path = "redis-8.1.0-py3-none-any.whl" },
+    { path = "redis-8.2.0-py3-none-any.whl" },
 ]
 
 [[package]]
@@ -738,7 +738,7 @@ wheels = [
 
 [[package]]
 name = "rq"
-version = "3.0.0"
+version = "3.0.1"
 source = { registry = "thirdparty/dist" }
 dependencies = [
     { name = "click" },
@@ -746,7 +746,7 @@ dependencies = [
     { name = "redis" },
 ]
 wheels = [
-    { path = "rq-3.0.0-py3-none-any.whl" },
+    { path = "rq-3.0.1-py3-none-any.whl" },
 ]
 
 [[package]]
