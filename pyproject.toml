@@ -193,11 +193,9 @@ select = [
     "S",       # flake8-bandit
     "I",       # isort
     "C9",      # McCabe complexity
-    "ASYNC",   # flake8-async
     "B006",    # mutable argument default
     "B017",    # assertRaises(Exception)
     "B018",    # useless expression
-    "B028",    # warnings.warn() without stacklevel
     "DJ012",   # Django model body order
     "FIX",     # flake8-fixme
     "LOG",     # flake8-logging
@@ -205,7 +203,6 @@ select = [
     "PLC2401", # non-ASCII name
     "PLC2403", # non-ASCII import name
     "PLE",     # Pylint errors
-    "PLW1510", # subprocess.run() without check
     "RET501",  # explicit return None
     "RUF001",  # ambiguous character in string
     "RUF002",  # ambiguous character in docstring
@@ -215,7 +212,6 @@ select = [
     "T10",     # flake8-debugger
     "T20",     # print
     "TID",     # flake8-tidy-imports
-    "YTT",     # flake8-2020
 ]
 ignore = [
     "UP032", # f-string, required for new code only

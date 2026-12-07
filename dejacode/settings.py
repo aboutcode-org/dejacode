@@ -386,10 +386,7 @@ TAB_PAGINATE_BY = env.int("TAB_PAGINATE_BY", default=100)
 # An integer specifying how many objects should be displayed per page.
 PAGINATE_BY = env.int("PAGINATE_BY", default=None)
 if PAGINATE_BY:
-    warnings.warn(
-        "The PAGINATE_BY setting is deprecated. Use DEJACODE_PAGINATE_BY instead.",
-        stacklevel=1,
-    )
+    warnings.warn("The PAGINATE_BY setting is deprecated. Use DEJACODE_PAGINATE_BY instead.")
 
 
 # List views pagination, controls the number of items displayed per page.

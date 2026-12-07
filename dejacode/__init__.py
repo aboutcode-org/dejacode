@@ -53,7 +53,6 @@ def run_command_safely(command_args):
         command_args,
         capture_output=True,
         text=True,
-        check=False,
     )
     if completed_process.returncode:
         error_msg = (
