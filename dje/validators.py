@@ -43,7 +43,7 @@ class SpecialCharacterPasswordValidator:
     SPECIAL_CHARS = "!?*@#$%^&+~=,.:;_/(){}<>\\-"
 
     def validate(self, password, user=None):
-        if not re.search(r"(?=.*[{}])".format(self.SPECIAL_CHARS), password):
+        if not re.search(f"[{self.SPECIAL_CHARS}]", password):
             raise ValidationError(
                 self.get_help_text(),
                 code="password_special_char",

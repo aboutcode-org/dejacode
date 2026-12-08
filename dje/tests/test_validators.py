@@ -6,9 +6,12 @@
 # See https://aboutcode.org for more information about AboutCode FOSS projects.
 #
 
+import time
+
 from django.core.exceptions import ValidationError
 from django.test import TestCase
 
+from dje.validators import SpecialCharacterPasswordValidator
 from dje.validators import generic_uri_validator
 
 
@@ -50,3 +53,20 @@ class DJEValidatorsTestCase(TestCase):
                 self.fail(
                     "{} not raised when validating '{}'".format(ValidationError.__name__, value)
                 )
+
+    def test_special_character_password_validator(self):
+        validator = SpecialCharacterPasswordValidator()
+
+        for password in ["abc!", "a-b", "a^b", "a.b", "a\nb!"]:
+            validator.validate(password)
+
+        for password in ["abc", "a\\b", "a]b", "a|b"]:
+            with self.assertRaises(ValidationError):
+                validator.validate(password)
+
+    def test_special_character_password_validator_long_password_linear_time(self):
+        validator = SpecialCharacterPasswordValidator()
+        start = time.perf_counter()
+        with self.assertRaises(ValidationError):
+            validator.validate("a" * 100_000)
+        self.assertLess(time.perf_counter() - start, 1)
