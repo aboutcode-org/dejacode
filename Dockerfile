@@ -74,9 +74,9 @@ USER $APP_UID:$APP_GID
 RUN mkdir --parents /var/$APP_NAME/static/ /var/$APP_NAME/media/
 
 # Copy the virtualenv built in the builder stage
-COPY --from=builder $VENV_LOCATION $VENV_LOCATION
+COPY --from=builder --chown=$APP_USER:$APP_USER $VENV_LOCATION $VENV_LOCATION
 # Enable the virtualenv, similar effect as "source activate"
 ENV PATH=$VENV_LOCATION/bin:$PATH
 
 # Copy the codebase and set the proper permissions for the APP_USER
-COPY --chown=$APP_USER:$APP_USER --exclude=thirdparty/ . $APP_DIR
+COPY --chown=$APP_USER:$APP_USER . $APP_DIR
