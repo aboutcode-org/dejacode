@@ -30,7 +30,6 @@ from django.contrib.auth import authenticate
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.contrib.auth.models import Permission
-from django.core.cache import cache
 from django.core.exceptions import ImproperlyConfigured
 from django.test import TestCase
 from django.test import override_settings
@@ -160,8 +159,6 @@ class DejaCodeLDAPBackendTestCase(TestCase):
         logger.setLevel(logging.CRITICAL)
 
     def setUp(self):
-        cache.clear()
-
         self.nexb_dataspace = Dataspace.objects.create(name="nexB")
         self.dejacode_group_active = Group.objects.create(name="active")
         self.dejacode_group1 = Group.objects.create(name="group1")
