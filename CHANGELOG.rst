@@ -1,6 +1,16 @@
 Release notes
 =============
 
+### Version 6.1.1
+
+* fix: clear applied_by_preset on propagated and API-updated analyses by @tdruez in https://github.com/aboutcode-org/dejacode/pull/619
+* fix: validate special characters in linear time and limit length to 256 by @tdruez in https://github.com/aboutcode-org/dejacode/pull/623
+* docs: document the differences between Components and Packages by @tdruez in https://github.com/aboutcode-org/dejacode/pull/621
+* chore: use scancode-action v1.0.0 by @tdruez in https://github.com/aboutcode-org/dejacode/pull/616
+* chore: enforce Python style rules with ruff by @tdruez in https://github.com/aboutcode-org/dejacode/pull/617
+* chore: upgrade dependencies and remove Cython by @tdruez in https://github.com/aboutcode-org/dejacode/pull/620
+* chore: build the image with a builder stage, without build tools and git by @tdruez in https://github.com/aboutcode-org/dejacode/pull/622
+
 ### Version 6.1.0
 
 **Upgrade prerequisite:** upgrade to DejaCode 6.0.x and run its migrations before upgrading to this version. The internal notifications app replaces the django-notifications-patched dependency and requires the 6.0.x database schema.
