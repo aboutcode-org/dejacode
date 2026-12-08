@@ -34,11 +34,9 @@ LABEL org.opencontainers.image.licenses="AGPL-3.0-only"
 # Set default values for APP_UID and APP_GID at build-time
 ARG APP_UID=1000
 ARG APP_GID=1000
+ARG APP_NAME=dejacode
+ARG APP_USER=app
 
-ENV APP_NAME=dejacode
-ENV APP_USER=app
-ENV APP_UID=${APP_UID}
-ENV APP_GID=${APP_GID}
 ENV APP_DIR=/opt/$APP_NAME
 ENV VENV_LOCATION=/opt/$APP_NAME/.venv
 
@@ -69,7 +67,8 @@ RUN groupadd --gid $APP_GID --system $APP_USER \
 
 # Setup the work directory and the user as APP_USER for the remaining stages
 WORKDIR $APP_DIR
-USER $APP_USER
+# Numeric IDs: lets Kubernetes runAsNonRoot verify the user is not root
+USER $APP_UID:$APP_GID
 
 # Create directories for static and media files
 RUN mkdir --parents /var/$APP_NAME/static/ /var/$APP_NAME/media/
