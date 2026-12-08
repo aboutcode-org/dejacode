@@ -13,11 +13,11 @@ FROM ${PYTHON_IMAGE} AS builder
 
 # Build requirements of python-ldap, the only dependency built from source
 RUN apt-get update \
- && apt-get install -y --no-install-recommends \
+ && apt-get install --yes --no-install-recommends \
       build-essential \
       libldap2-dev \
       libsasl2-dev \
- && rm -rf /var/lib/apt/lists/*
+ && rm --recursive --force /var/lib/apt/lists/*
 
 ENV VENV_LOCATION=/opt/dejacode/.venv
 RUN python -m venv $VENV_LOCATION
@@ -51,21 +51,20 @@ ENV PYTHONPATH=$APP_DIR
 
 # OS requirements
 RUN apt-get update \
- && apt-get install -y --no-install-recommends \
+ && apt-get install --yes --no-install-recommends \
       libldap2 \
       libsasl2-2 \
       slapd \
       ldap-utils \
       libpq5 \
       wait-for-it \
- && apt-get clean \
- && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
+ && rm --recursive --force /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
 # Create the APP_USER group, user, and directory with specific UID and GID
 RUN groupadd --gid $APP_GID --system $APP_USER \
  && useradd --uid $APP_UID --gid $APP_GID --home-dir $APP_DIR --system --create-home $APP_USER \
  && chown $APP_USER:$APP_USER $APP_DIR \
- && mkdir -p /var/$APP_NAME \
+ && mkdir --parents /var/$APP_NAME \
  && chown $APP_USER:$APP_USER /var/$APP_NAME
 
 # Setup the work directory and the user as APP_USER for the remaining stages
@@ -73,7 +72,7 @@ WORKDIR $APP_DIR
 USER $APP_USER
 
 # Create directories for static and media files
-RUN mkdir -p /var/$APP_NAME/static/ /var/$APP_NAME/media/
+RUN mkdir --parents /var/$APP_NAME/static/ /var/$APP_NAME/media/
 
 # Copy the virtualenv built in the builder stage
 COPY --from=builder $VENV_LOCATION $VENV_LOCATION
