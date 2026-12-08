@@ -243,6 +243,9 @@ AUTH_PASSWORD_VALIDATORS = [
         "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
     },
     {
+        "NAME": "dje.validators.MaximumLengthPasswordValidator",
+    },
+    {
         "NAME": "dje.validators.SpecialCharacterPasswordValidator",
     },
     {
