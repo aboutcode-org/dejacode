@@ -51,3 +51,19 @@ class SpecialCharacterPasswordValidator:
 
     def get_help_text(self):
         return _("Your password must contain at least one special character.")
+
+
+class MaximumLengthPasswordValidator:
+    """Validate whether the password is at most MAX_LENGTH characters long."""
+
+    MAX_LENGTH = 256
+
+    def validate(self, password, user=None):
+        if len(password) > self.MAX_LENGTH:
+            raise ValidationError(
+                self.get_help_text(),
+                code="password_too_long",
+            )
+
+    def get_help_text(self):
+        return _(f"Your password must contain at most {self.MAX_LENGTH} characters.")
