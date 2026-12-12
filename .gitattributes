@@ -1,2 +1,9 @@
 # Save the version details for git tarballs in .VERSION file
 .VERSION export-subst
+
+# Enforce LF line endings so shell/Python shebangs and SRI-hashed static assets
+# work identically when checked out on Windows (e.g. Docker bind mounts).
+* text=auto eol=lf
+
+# Windows batch scripts require CRLF line endings.
+*.bat text eol=crlf
