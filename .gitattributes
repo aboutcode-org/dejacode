@@ -1,2 +1,6 @@
 # Save the version details for git tarballs in .VERSION file
 .VERSION export-subst
+
+# LF on every platform, including Windows: the Linux containers run these files as is
+* text=auto eol=lf
+*.bat text eol=crlf
