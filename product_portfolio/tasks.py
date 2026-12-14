@@ -143,7 +143,7 @@ def pull_project_data_from_scancodeio_task(scancodeproject_uuid):
 
 
 @job("default", timeout=1200)
-def improve_packages_from_purldb_task(product_uuid, user_uuid):
+def improve_packages_from_purldb_task(product_uuid, user_uuid, scan_all_packages=False):
     task_name = "improve_packages_from_purldb"
     logger.info(f"Entering {task_name} task with product_uuid={product_uuid} user_uuid={user_uuid}")
 
@@ -186,6 +186,8 @@ def improve_packages_from_purldb_task(product_uuid, user_uuid):
             status=ScanCodeProject.Status.FAILURE,
             import_log=["Error:", str(e)],
         )
+        if scan_all_packages:
+            product.scan_all_packages_task(user)
         return
 
     logger.info(f"[{task_name}]: {len(updated_packages)} updated from PurlDB.")
@@ -206,3 +208,6 @@ def improve_packages_from_purldb_task(product_uuid, user_uuid):
         action_object=product,
         description=description,
     )
+
+    if scan_all_packages:
+        product.scan_all_packages_task(user)

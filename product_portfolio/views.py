@@ -2785,13 +2785,20 @@ class BaseProductImportFormView(
         return super().form_valid(form)
 
 
-class LoadSBOMsView(BaseProductImportFormView):
+class BaseProductScanCodeIOImportView(BaseProductImportFormView):
+    def get_form_kwargs(self):
+        form_kwargs = super().get_form_kwargs()
+        form_kwargs["user"] = self.request.user
+        return form_kwargs
+
+
+class LoadSBOMsView(BaseProductScanCodeIOImportView):
     template_name = "product_portfolio/load_sboms_form.html"
     form_class = LoadSBOMsForm
     success_msg = "SBOM file submitted to ScanCode.io for inspection."
 
 
-class ImportManifestsView(BaseProductImportFormView):
+class ImportManifestsView(BaseProductScanCodeIOImportView):
     template_name = "product_portfolio/import_manifests_form.html"
     form_class = ImportManifestsForm
     success_msg = "Manifest file submitted to ScanCode.io for inspection."

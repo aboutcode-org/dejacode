@@ -76,7 +76,10 @@ Package goes further: it detects the licenses and copyrights in its files.
   ScanCode.io.
 - On the :guilabel:`Scan` tab of a Package, apply the detected values to its definition,
   see :ref:`reference_license_clarity`.
-- :guilabel:`Improve Packages from PurlDB` completes the Package metadata.
+- :guilabel:`Improve Packages from PurlDB` completes the Package metadata. On
+  :guilabel:`Import SBOM` and :guilabel:`Import Package manifests`, the
+  :guilabel:`Improve packages from PurlDB post-import` option runs it after the import,
+  before the post-import scans.
 
 A Package is scanned and reviewed once, and every Product that uses it benefits.
 

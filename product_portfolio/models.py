@@ -1873,6 +1873,9 @@ class ScanCodeProject(HistoryFieldsMixin, DataspacedModel):
             scan_all_packages=self.scan_all_packages,
             infer_download_urls=self.infer_download_urls,
             create_dependencies=self.import_options.get("create_dependencies", False),
+            improve_packages_from_purldb=self.import_options.get(
+                "improve_packages_from_purldb", False
+            ),
         )
         created, existing, errors = importer.save()
 

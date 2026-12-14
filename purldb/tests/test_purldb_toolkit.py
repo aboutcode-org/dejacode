@@ -58,6 +58,17 @@ class PurlDBToolkitTestCase(TestCase):
             "/api/packages/", params={"purl": "type/name@1.0"}, timeout=None
         )
 
+    @mock.patch("dejacode_toolkit.purldb.PurlDB.is_configured")
+    def test_purldb_toolkit_is_enabled(self, mock_is_configured):
+        mock_is_configured.return_value = True
+        self.assertFalse(PurlDB(self.dataspace).is_enabled())
+
+        self.dataspace.enable_purldb_access = True
+        self.assertTrue(PurlDB(self.dataspace).is_enabled())
+
+        mock_is_configured.return_value = False
+        self.assertFalse(PurlDB(self.dataspace).is_enabled())
+
     def test_purldb_toolkit_pick_purldb_entry(self):
         self.assertIsNone(pick_purldb_entry(None))
         self.assertIsNone(pick_purldb_entry([]))

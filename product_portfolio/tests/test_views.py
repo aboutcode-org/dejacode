@@ -3613,6 +3613,33 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
                 response = self.client.post(url, data=data, follow=True)
                 scan.assert_called_once()
 
+    @mock.patch("dejacode_toolkit.purldb.PurlDB.is_configured")
+    @mock.patch("dejacode_toolkit.scancodeio.ScanCodeIO.submit_project")
+    def test_product_portfolio_load_sbom_view_improve_packages_from_purldb(
+        self, mock_submit, mock_is_configured
+    ):
+        mock_submit.return_value = None
+        mock_is_configured.return_value = True
+        self.client.login(username=self.super_user.username, password="secret")
+        url = self.product1.get_load_sboms_url()
+        field_html = 'name="improve_packages_from_purldb"'
+
+        response = self.client.get(url)
+        self.assertNotContains(response, field_html)
+
+        self.dataspace.enable_purldb_access = True
+        self.dataspace.save()
+        response = self.client.get(url)
+        self.assertContains(response, field_html)
+
+        data = {
+            "input_file": ContentFile('{"data": "data"}', name="file.json"),
+            "improve_packages_from_purldb": True,
+        }
+        self.client.post(url, data=data, follow=True)
+        project = ScanCodeProject.objects.get()
+        self.assertTrue(project.import_options["improve_packages_from_purldb"])
+
     @mock.patch("dejacode_toolkit.scancodeio.ScanCodeIO.submit_project")
     def test_product_portfolio_import_manifest_view(self, mock_submit):
         mock_submit.return_value = None

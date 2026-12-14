@@ -35,6 +35,7 @@ from component_catalog.forms import SetKeywordsChoicesFormMixin
 from component_catalog.license_expression_dje import LicenseExpressionFormMixin
 from component_catalog.models import Component
 from component_catalog.programming_languages import PROGRAMMING_LANGUAGES
+from dejacode_toolkit.purldb import PurlDB
 from dejacode_toolkit.scancodeio import ScanCodeIO
 from dje.fields import SmartFileField
 from dje.forms import ColorCodeFormMixin
@@ -850,6 +851,25 @@ class BaseProductImportFormView(forms.Form):
             "import will be created on the Product."
         ),
     )
+    improve_packages_from_purldb = forms.BooleanField(
+        label=_("Improve packages from PurlDB post-import"),
+        required=False,
+        initial=False,
+        help_text=_(
+            "If checked, the packages of this product will be completed with PurlDB data, "
+            "such as missing download URLs, before the post-import scans."
+        ),
+    )
+
+    def __init__(self, *args, user, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.purldb_enabled = PurlDB(user.dataspace).is_enabled()
+
+    def clean_improve_packages_from_purldb(self):
+        improve_packages_from_purldb = self.cleaned_data["improve_packages_from_purldb"]
+        if improve_packages_from_purldb and not self.purldb_enabled:
+            raise ValidationError(_("PurlDB is not available in your Dataspace."))
+        return improve_packages_from_purldb
 
     @property
     def helper(self):
@@ -857,14 +877,20 @@ class BaseProductImportFormView(forms.Form):
         helper.form_method = "post"
         helper.form_id = "import-manifest-form"
         helper.attrs = {"autocomplete": "off"}
+        field_names = [
+            "input_file",
+            "infer_download_urls",
+            "update_existing_packages",
+            "improve_packages_from_purldb",
+            "scan_all_packages",
+            "create_dependencies",
+        ]
+        if not self.purldb_enabled:
+            field_names.remove("improve_packages_from_purldb")
         helper.layout = Layout(
             Fieldset(
                 None,
-                "input_file",
-                "infer_download_urls",
-                "update_existing_packages",
-                "scan_all_packages",
-                "create_dependencies",
+                *field_names,
                 StrictSubmit("submit", _("Import"), css_class="btn-success col-2"),
             ),
         )
@@ -881,6 +907,9 @@ class BaseProductImportFormView(forms.Form):
             infer_download_urls=self.cleaned_data.get("infer_download_urls"),
             import_options={
                 "create_dependencies": self.cleaned_data.get("create_dependencies", False),
+                "improve_packages_from_purldb": self.cleaned_data.get(
+                    "improve_packages_from_purldb", False
+                ),
             },
             created_by=user,
         )

@@ -216,6 +216,29 @@ class ProductPortfolioTasksTestCase(MaxQueryMixin, TestCase):
         self.assertEqual("dejacodeuser", notification.actor_content_type.model)
         self.assertEqual(self.product1, notification.action_object)
 
+    @mock.patch("product_portfolio.models.Product.scan_all_packages_task")
+    @mock.patch("product_portfolio.models.Product.improve_packages_from_purldb")
+    def test_product_portfolio_improve_packages_from_purldb_task_scan_all_packages(
+        self, mock_improve, mock_scan_all_packages
+    ):
+        mock_improve.return_value = []
+
+        improve_packages_from_purldb_task(self.product1.uuid, self.super_user.uuid)
+        mock_scan_all_packages.assert_not_called()
+
+        improve_packages_from_purldb_task(
+            self.product1.uuid, self.super_user.uuid, scan_all_packages=True
+        )
+        mock_scan_all_packages.assert_called_once_with(self.super_user)
+
+        # The requested scans also run when the improvement fails.
+        mock_scan_all_packages.reset_mock()
+        mock_improve.side_effect = IntegrityError("duplicate key value violates unique constraint")
+        improve_packages_from_purldb_task(
+            self.product1.uuid, self.super_user.uuid, scan_all_packages=True
+        )
+        mock_scan_all_packages.assert_called_once_with(self.super_user)
+
     @mock.patch("product_portfolio.models.Product.improve_packages_from_purldb")
     def test_product_portfolio_improve_packages_from_purldb_task_exception(self, mock_improve):
         mock_improve.side_effect = IntegrityError("duplicate key value violates unique constraint")

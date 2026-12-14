@@ -1189,6 +1189,54 @@ class ProductImportFromScanTestCase(TestCase):
             importer.save()
             mock_fetch.assert_called()
 
+    @mock.patch("dejacode_toolkit.purldb.PurlDB.is_configured")
+    @mock.patch("product_portfolio.importers.improve_packages_from_purldb_task.delay")
+    @mock.patch("product_portfolio.models.Product.scan_all_packages_task")
+    @mock.patch("dejacode_toolkit.scancodeio.ScanCodeIO.fetch_project_packages")
+    def test_product_portfolio_import_packages_from_scancodeio_improve_packages_from_purldb(
+        self, mock_fetch_packages, mock_scan_all_packages, mock_improve_delay, mock_is_configured
+    ):
+        mock_fetch_packages.return_value = [
+            {"type": "maven", "namespace": "abc", "name": "abc", "version": "1.0"}
+        ]
+        mock_is_configured.return_value = True
+
+        def import_packages(scan_all_packages):
+            mock_scan_all_packages.reset_mock()
+            mock_improve_delay.reset_mock()
+            importer = ImportPackageFromScanCodeIO(
+                user=self.super_user,
+                project_uuid=uuid.uuid4(),
+                product=self.product1,
+                scan_all_packages=scan_all_packages,
+                improve_packages_from_purldb=True,
+            )
+            with self.captureOnCommitCallbacks(execute=True):
+                importer.save()
+
+        # PurlDB access disabled since the import submission: scans only.
+        import_packages(scan_all_packages=True)
+        mock_improve_delay.assert_not_called()
+        mock_scan_all_packages.assert_called_once_with(self.super_user)
+
+        self.dataspace.enable_purldb_access = True
+        self.dataspace.save()
+        import_packages(scan_all_packages=True)
+        mock_improve_delay.assert_called_once_with(
+            product_uuid=self.product1.uuid,
+            user_uuid=self.super_user.uuid,
+            scan_all_packages=True,
+        )
+        mock_scan_all_packages.assert_not_called()
+
+        import_packages(scan_all_packages=False)
+        mock_improve_delay.assert_called_once_with(
+            product_uuid=self.product1.uuid,
+            user_uuid=self.super_user.uuid,
+            scan_all_packages=False,
+        )
+        mock_scan_all_packages.assert_not_called()
+
     @mock.patch("dejacode_toolkit.scancodeio.ScanCodeIO.fetch_project_dependencies")
     @mock.patch("dejacode_toolkit.scancodeio.ScanCodeIO.fetch_project_packages")
     def test_product_portfolio_import_packages_from_scancodeio_create_dependencies(

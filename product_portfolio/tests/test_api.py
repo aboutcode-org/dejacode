@@ -576,6 +576,22 @@ class ProductAPITestCase(MaxQueryMixin, TestCase):
         self.assertEqual(expected, response.data)
         self.assertEqual(1, ScanCodeProject.objects.count())
 
+        data["input_file"] = ContentFile("{}", name="sbom.json")
+        data["improve_packages_from_purldb"] = True
+        response = self.client.post(url, data)
+        self.assertEqual(status.HTTP_400_BAD_REQUEST, response.status_code)
+        expected = {"improve_packages_from_purldb": ["PurlDB is not available in your Dataspace."]}
+        self.assertEqual(expected, response.data)
+
+        self.dataspace.enable_purldb_access = True
+        self.dataspace.save()
+        data["input_file"] = ContentFile("{}", name="sbom.json")
+        with mock.patch("dejacode_toolkit.purldb.PurlDB.is_configured", return_value=True):
+            response = self.client.post(url, data)
+        self.assertEqual(status.HTTP_200_OK, response.status_code)
+        project = ScanCodeProject.objects.latest("id")
+        self.assertTrue(project.import_options["improve_packages_from_purldb"])
+
     def test_api_product_endpoint_import_manifests_action(self):
         url = reverse("api_v2:product-import-manifests", args=[self.product1.uuid])
 
