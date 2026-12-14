@@ -24,6 +24,10 @@
 }
 
 /* -- Main -- */
+/* Native anchor targets stop below the fixed navbar */
+html {
+  scroll-padding-top: 4rem;
+}
 body {
   padding-top: 4rem;
 }
@@ -583,24 +587,24 @@ table.purldb-table .column-license_expression {
 }
 
 /* -- Requests details -- */
-.requests-details #comments_section .card-header {
+.requests-details #comments .card-header {
   padding: 0.5rem 1rem;
 }
-.requests-details #comments_section .card-body {
+.requests-details #comments .card-body {
   padding: 1rem;
 }
-.requests-details #comments_section .card-body :last-child {
+.requests-details #comments .card-body :last-child {
   margin-bottom: 0;
 }
-.requests-details #comments_section .border-highlight {
+.requests-details #comments .border-highlight {
     border-color: #5872AA;
 }
-.requests-details #comments_section blockquote {
+.requests-details #comments blockquote {
   padding: 0 1rem;
   border-left: 0.25rem solid #ccc;
 }
-.requests-details #comments_section ul,
-.requests-details #comments_section ol {
+.requests-details #comments ul,
+.requests-details #comments ol {
   padding-inline-start: 30px;
 }
 
@@ -914,7 +918,7 @@ table thead .dropdown-toggle::after {
 }
 pre.pre-bg-body-tertiary,
 details.pre-bg-body-tertiary,
-.requests-details #comments_section pre {
+.requests-details #comments pre {
   border: 0.0625rem solid var(--bs-gray-300);
   border-radius: .25rem;
   padding: 0.5rem;

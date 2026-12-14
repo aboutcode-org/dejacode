@@ -1,5 +1,5 @@
 {% extends 'bootstrap_base.html' %}
-{% load i18n static %}
+{% load i18n %}
 
 {% block page_title %}{% trans 'Notifications' %}{% endblock %}
 
@@ -40,7 +40,7 @@
             <span class="badge text-bg-secondary rounded-pill">{{ all_count }}</span>
           </a>
           {% for action_object_content_type, notifs in grouped_notifications.items %}
-            <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center" href="#{{ action_object_content_type.model }}" data-scroll-to="#{{ action_object_content_type.model }}_section">
+            <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center" href="#{{ action_object_content_type.model }}">
               <span><i class="fas fa-angle-right me-2"></i>{{ action_object_content_type.model|title }}</span>
               <span class="badge text-bg-secondary rounded-pill">{{ notifs|length }}</span>
             </a>
@@ -50,7 +50,7 @@
     </div>
     <div class="col-9">
       {% for action_object_content_type, notifs in grouped_notifications.items %}
-        <section  id="{{ action_object_content_type.model }}_section">
+        <section id="{{ action_object_content_type.model }}">
           <div class="card mb-3">
             <div class="card-header">
               <strong>{{ action_object_content_type.model|title }}</strong>
@@ -71,9 +71,4 @@
       {% endfor %}
     </div>
   </div>
-{% endblock %}
-
-{% block javascripts %}
-    {{ block.super }}
-    <script src="{% static 'js/scroll_to.js' %}"></script>
 {% endblock %}
