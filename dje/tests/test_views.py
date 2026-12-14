@@ -6,6 +6,8 @@
 # See https://aboutcode.org for more information about AboutCode FOSS projects.
 #
 
+from unittest import mock
+
 from django.apps import apps
 from django.conf import settings
 from django.contrib.admin.options import get_content_type_for_model
@@ -457,6 +459,8 @@ class DJEViewsTestCase(TestCase):
         response = self.client.get(all_url)
         expected = {"dataspace": ["Updated"], "owner": ["Unread", "Read"]}
         self.assertEqual(expected, get_verbs_by_model(response.context["grouped_notifications"]))
+        self.assertContains(response, 'href="#owner"')
+        self.assertContains(response, '<section id="owner">')
 
     @override_settings(REFERENCE_DATASPACE="Dataspace")
     def test_global_search_list_view(self):
@@ -469,22 +473,14 @@ class DJEViewsTestCase(TestCase):
         self.assertEqual(200, response.status_code)
         self.assertContains(response, f"{self.user.username}&nbsp;(Dataspa…)")
 
-        self.assertContains(response, 'href="#components" data-scroll-to="#components_section"')
-        self.assertContains(response, 'href="#packages" data-scroll-to="#packages_section"')
-        self.assertContains(response, 'href="#licenses" data-scroll-to="#licenses_section"')
-        self.assertContains(response, 'href="#owners" data-scroll-to="#owners_section"')
-        self.assertNotContains(
-            response, 'href="#reference_components" data-scroll-to="#reference_components_section"'
-        )
-        self.assertNotContains(
-            response, 'href="#reference_packages" data-scroll-to="#reference_packages_section"'
-        )
-        self.assertNotContains(
-            response, 'href="#reference_licenses" data-scroll-to="#reference_licenses_section"'
-        )
-        self.assertNotContains(
-            response, 'href="#reference_owners" data-scroll-to="#reference_owners_section"'
-        )
+        self.assertContains(response, 'href="#components"')
+        self.assertContains(response, 'href="#packages"')
+        self.assertContains(response, 'href="#licenses"')
+        self.assertContains(response, 'href="#owners"')
+        self.assertNotContains(response, 'href="#reference_components"')
+        self.assertNotContains(response, 'href="#reference_packages"')
+        self.assertNotContains(response, 'href="#reference_licenses"')
+        self.assertNotContains(response, 'href="#reference_owners"')
 
         self.client.login(username=self.alternate_user.username, password="secret")
         response = self.client.get(global_search_url)
@@ -493,22 +489,37 @@ class DJEViewsTestCase(TestCase):
         self.assertEqual(200, response.status_code)
         self.assertContains(response, f"{self.alternate_user.username}&nbsp;(Alterna…)")
 
-        self.assertContains(response, 'href="#components" data-scroll-to="#components_section"')
-        self.assertContains(response, 'href="#packages" data-scroll-to="#packages_section"')
-        self.assertContains(response, 'href="#licenses" data-scroll-to="#licenses_section"')
-        self.assertContains(response, 'href="#owners" data-scroll-to="#owners_section"')
-        self.assertContains(
-            response, 'href="#reference_components" data-scroll-to="#reference_components_section"'
-        )
-        self.assertContains(
-            response, 'href="#reference_packages" data-scroll-to="#reference_packages_section"'
-        )
-        self.assertContains(
-            response, 'href="#reference_licenses" data-scroll-to="#reference_licenses_section"'
-        )
-        self.assertContains(
-            response, 'href="#reference_owners" data-scroll-to="#reference_owners_section"'
-        )
+        anchor_targets = [
+            "components",
+            "packages",
+            "licenses",
+            "owners",
+            "reference_components",
+            "reference_packages",
+            "reference_licenses",
+            "reference_owners",
+        ]
+        for anchor_target in anchor_targets:
+            self.assertContains(response, f'href="#{anchor_target}"')
+            self.assertContains(response, f'<section id="{anchor_target}">', count=1)
+
+    @mock.patch("dejacode_toolkit.purldb.PurlDB.is_available")
+    def test_global_search_list_view_purldb_query_is_url_encoded(self, mock_is_available):
+        mock_is_available.return_value = True
+        self.dataspace1.enable_purldb_access = True
+        self.dataspace1.save()
+        self.client.login(username=self.user.username, password="secret")
+
+        response = self.client.get(reverse("global_search"), data={"q": "a&b=c#d\\"})
+        self.assertTrue(response.context["include_purldb"])
+        self.assertContains(response, "'?q=a%26b%3Dc%23d%5C'")
+
+    def test_global_search_list_view_full_list_link_is_url_encoded(self):
+        Owner.objects.create(name="Smith&Sons", dataspace=self.dataspace1)
+        self.client.login(username=self.user.username, password="secret")
+
+        response = self.client.get(reverse("global_search"), data={"q": "Smith&Sons"})
+        self.assertContains(response, 'href="/owners/?q=Smith%26Sons"')
 
     @override_settings(REFERENCE_DATASPACE="Dataspace")
     def test_global_search_list_view_product_availability(self):
@@ -517,7 +528,7 @@ class DJEViewsTestCase(TestCase):
         product1 = Product.objects.create(name="Product1", dataspace=self.dataspace1)
 
         self.assertFalse(self.user.has_perm("product_portfolio.view_product"))
-        expected1 = "products_section"
+        expected1 = '<section id="products">'
         expected2 = 'href="#products"'
         data = {"q": "product"}
 

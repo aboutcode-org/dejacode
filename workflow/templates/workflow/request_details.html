@@ -1,7 +1,6 @@
 {% extends "bootstrap_base.html" %}
 {% load naturaltime from humanize %}
 {% load inject_preserved_filters from dje_tags %}
-{% load static %}
 {% load i18n %}
 
 {% block page_title %}
@@ -61,14 +60,14 @@
     <strong>{% include 'workflow/includes/request_status_icon.html' with req=request_instance %} {{ request_instance.get_status_display }}</strong>
     {% with attachments|length as attachments_length %}
       &#8226;
-      <a href="#attachments" title="{% if attachments_length %}View{% else %}Add{% endif %} attachments" data-scroll-to="#attachments_section">
+      <a href="#attachments" title="{% if attachments_length %}View{% else %}Add{% endif %} attachments">
         <i class="{% if attachments_length %}fas fa-file{% else %}far fa-file{% endif %}"></i>
         {{ attachments_length }} attachment{{ attachments_length|pluralize }}
       </a>
     {% endwith %}
     {% with request_instance.comments.all|length as comments_length %}
       &#8226;
-      <a href="#comments" title="{% if comments_length %}View{% else %}Add{% endif %} comments" data-scroll-to="#comments_section">
+      <a href="#comments" title="{% if comments_length %}View{% else %}Add{% endif %} comments">
         <i class="{% if comments_length %}fas fa-comments{% else %}far fa-comments{% endif %}"></i>
         {{ comments_length }} comment{{ comments_length|pluralize }}
       </a>
@@ -164,7 +163,6 @@
 
 {% block javascripts %}
   {{ block.super }}
-  <script src="{% static 'js/scroll_to.js' %}"></script>
   <script>
     document.addEventListener('DOMContentLoaded', function () {
       $('.delete_attachment_link').click(function() {

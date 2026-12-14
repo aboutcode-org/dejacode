@@ -1,8 +1,8 @@
 {% load naturaltime from humanize %}
-<div id="comments_section" class="mt-3">
+<div id="comments" class="mt-3">
   {% for event in comments_and_events %}
     {% if not event.event_type %}
-      <div class="card mb-3 {% if event.user == request.user %}border-highlight{% endif %}" id="comment-{{ event.uuid }}">
+      <div class="card mb-3 {% if event.user == request.user %}border-highlight{% endif %}" id="{{ event.uuid }}">
         <div class="card-header">
           <div class="float-end">
             {% if event.user == request_instance.requester %}
@@ -16,7 +16,7 @@
           </div>
           <strong>{{ event.user.username }}</strong>
           <span class="text-muted">commented</span>
-          <a href="#{{ event.uuid }}" data-scroll-to="#comment-{{ event.uuid }}" class="text-muted" title="{{ event.created_date }}">
+          <a href="#{{ event.uuid }}" class="text-muted" title="{{ event.created_date }}">
             {{ event.created_date|naturaltime }}
           </a>
         </div>

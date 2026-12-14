@@ -321,6 +321,7 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         with self.assertMaxQueries(10):
             response = self.client.get(url)
         self.assertContains(response, "4 results")
+        self.assertContains(response, 'href="/global_search/?q=pkg%3Atype/name"')
 
     def test_product_portfolio_detail_view_tab_vulnerability_queryset(self):
         self.client.login(username="nexb_user", password="secret")

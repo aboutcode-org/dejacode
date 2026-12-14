@@ -248,6 +248,11 @@ class RequestUserViewsTestCase(TestCase):
         self.assertContains(response, "<strong>Success:</strong>")
         self.assertContains(response, "Comment for Request {} added.".format(self.request1))
         self.assertContains(response, "A comment content")
+        comment = self.request1.comments.latest("id")
+        self.assertContains(response, f'id="{comment.uuid}"')
+        self.assertContains(response, f'href="#{comment.uuid}"')
+        self.assertContains(response, '<div id="comments" class="mt-3">')
+        self.assertContains(response, 'id="attachments"')
 
         # Again with a Request that does not belong to the user
         url = self.some_request.get_absolute_url()
@@ -1451,7 +1456,7 @@ class RequestUserViewsTestCase(TestCase):
 
         self.assertContains(response, "Attachment &quot;{}&quot; added.".format(filename))
         expected = """
-        <a href="#attachments" title="View attachments" data-scroll-to="#attachments_section">
+        <a href="#attachments" title="View attachments">
             <i class="fas fa-file"></i>
             1 attachment
         </a>
@@ -1488,7 +1493,7 @@ class RequestUserViewsTestCase(TestCase):
         }
         response = self.client.post(url, data, follow=True)
         expected = """
-        <a href="#attachments" title="View attachments" data-scroll-to="#attachments_section">
+        <a href="#attachments" title="View attachments">
             <i class="fas fa-file"></i>
             1 attachment
         </a>
@@ -1502,7 +1507,7 @@ class RequestUserViewsTestCase(TestCase):
         self.assertContains(response, '"delete_attachment_link"')
         response = self.client.post(url, data, follow=True)
         expected = """
-        <a href="#attachments" title="Add attachments" data-scroll-to="#attachments_section">
+        <a href="#attachments" title="Add attachments">
             <i class="far fa-file"></i>
             0 attachments
         </a>
@@ -1521,7 +1526,7 @@ class RequestUserViewsTestCase(TestCase):
         )
         response = self.client.get(url)
         expected = """
-        <a href="#attachments" title="Add attachments" data-scroll-to="#attachments_section">
+        <a href="#attachments" title="Add attachments">
             <i class="far fa-file"></i>
             0 attachments
         </a>

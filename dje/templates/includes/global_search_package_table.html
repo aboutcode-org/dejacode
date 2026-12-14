@@ -1,7 +1,7 @@
 {% load i18n %}
 {% load humanize %}
 {% load urlize_target_blank from dje_tags %}
-<section id="packages_section">
+<section id="{% if is_reference_data %}reference_{% endif %}packages">
   {% if results.object_list %}
     <h4>
       {% trans 'Package' %}
@@ -11,9 +11,9 @@
       <small class="text-muted">
         {{ results.paginator_count|intcomma }} result{{ results.paginator_count|pluralize }} for this search.
         {% if is_reference_data %}
-          Click <a href="{% url 'component_catalog:package_list' reference_dataspace %}?q={{ search_query }}">here</a> to see the full list.
+          Click <a href="{% url 'component_catalog:package_list' reference_dataspace %}?q={{ search_query|urlencode }}">here</a> to see the full list.
         {% else %}
-          Click <a href="{% url 'component_catalog:package_list' %}?q={{ search_query }}">here</a> to see the full list.
+          Click <a href="{% url 'component_catalog:package_list' %}?q={{ search_query|urlencode }}">here</a> to see the full list.
         {% endif %}
       </small>
     </h4>

@@ -339,3 +339,12 @@ class PurlDBViewsTestCase(TestCase):
         </table>
         """
         self.assertContains(response, expected, html=True)
+
+    def test_purldb_search_table_view_full_list_link_is_url_encoded(self):
+        self.nexb_user.dataspace.enable_purldb_access = True
+        self.nexb_user.dataspace.save()
+        self.client.login(username=self.nexb_user.username, password="secret")
+
+        search_table_url = reverse("purldb:purldb_search_table")
+        response = self.client.get(search_table_url, data={"q": "pkg:npm/a@1.0?b=c#d"})
+        self.assertContains(response, 'href="/purldb/?q=pkg%3Anpm/a%401.0%3Fb%3Dc%23d"')

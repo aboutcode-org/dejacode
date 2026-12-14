@@ -50,7 +50,7 @@
         <td>
           {% if dependency.declared_dependency %}
             {{ dependency.declared_dependency }}
-            <a href="{% url 'global_search' %}?q={{ dependency.declared_dependency }}" target="_blank">
+            <a href="{% url 'global_search' %}?q={{ dependency.declared_dependency|urlencode }}" target="_blank">
               <i class="fa-solid fa-magnifying-glass smaller"></i>
             </a>
           {% endif %}
