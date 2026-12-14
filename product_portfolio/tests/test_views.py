@@ -1691,6 +1691,43 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         product1 = response.context_data["object_list"][0]
         self.assertEqual(2, product1.productinventoryitem_count)
 
+    @override_settings(DEJACODE_PAGINATE_BY={"product": 2})
+    def test_product_portfolio_list_view_paginate_by_name(self):
+        self.client.login(username="nexb_user", password="secret")
+        url = resolve_url("product_portfolio:product_list")
+        for version in ["1.35.15", "1.37.0", "13.3.3-build180"]:
+            make_product(self.dataspace, name="Product3", version=version, primary_language="C")
+        make_product(self.dataspace, name="Product3", version="1.0")
+        make_product(self.alternate_dataspace, name="Product3", version="2.0")
+
+        response = self.client.get(url)
+        self.assertContains(response, "3 product names")
+        self.assertEqual(
+            [[self.product1], [self.product2]], response.context_data["name_version_groups"]
+        )
+
+        response = self.client.get(url, {"page": 2})
+        versions = [
+            [product.version for product in group]
+            for group in response.context_data["name_version_groups"]
+        ]
+        self.assertEqual([["13.3.3-build180", "1.37.0", "1.35.15", "1.0"]], versions)
+
+        response = self.client.get(url, {"primary_language": "C"})
+        self.assertContains(response, "1 product names")
+        versions = [
+            [product.version for product in group]
+            for group in response.context_data["name_version_groups"]
+        ]
+        self.assertEqual([["13.3.3-build180", "1.37.0", "1.35.15"]], versions)
+
+        response = self.client.get(url, {"sort": "name"})
+        self.assertContains(response, "6 results")
+        self.assertEqual(2, len(response.context_data["object_list"]))
+
+        response = self.client.get(url, {"q": "Product3"})
+        self.assertContains(response, "4 results")
+
     def test_product_portfolio_product_tree_comparison_view_proper(self):
         self.client.login(username="nexb_user", password="secret")
         url = resolve_url(

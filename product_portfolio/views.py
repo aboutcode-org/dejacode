@@ -258,6 +258,28 @@ class ProductListView(
             )
         )
 
+    def is_paginated_by_name(self):
+        """Search and sort have their own ordering, which name pagination would discard."""
+        return not self.request.GET.get("sort") and not self.request.GET.get("q")
+
+    def paginate_queryset(self, queryset, page_size):
+        """Paginate on product names, so all the versions of a product are on the same page."""
+        if not self.is_paginated_by_name():
+            return super().paginate_queryset(queryset, page_size)
+
+        product_names = queryset.order_by("name").values_list("name", flat=True).distinct()
+        paginator, page, page_names, is_paginated = super().paginate_queryset(
+            product_names, page_size
+        )
+        page_products = queryset.filter(name__in=list(page_names))
+        return paginator, page, page_products, is_paginated
+
+    def get_context_data(self, **kwargs):
+        context_data = super().get_context_data(**kwargs)
+        if self.is_paginated_by_name():
+            context_data["results_label"] = "product names"
+        return context_data
+
     def get_extra_add_urls(self):
         extra_add_urls = super().get_extra_add_urls()
         user = self.request.user
