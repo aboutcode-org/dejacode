@@ -6,6 +6,8 @@
 # See https://aboutcode.org for more information about AboutCode FOSS projects.
 #
 
+from unittest import mock
+
 from django.apps import apps
 from django.conf import settings
 from django.contrib.admin.options import get_content_type_for_model
@@ -500,6 +502,24 @@ class DJEViewsTestCase(TestCase):
         for anchor_target in anchor_targets:
             self.assertContains(response, f'href="#{anchor_target}"')
             self.assertContains(response, f'<section id="{anchor_target}">', count=1)
+
+    @mock.patch("dejacode_toolkit.purldb.PurlDB.is_available")
+    def test_global_search_list_view_purldb_query_is_url_encoded(self, mock_is_available):
+        mock_is_available.return_value = True
+        self.dataspace1.enable_purldb_access = True
+        self.dataspace1.save()
+        self.client.login(username=self.user.username, password="secret")
+
+        response = self.client.get(reverse("global_search"), data={"q": "a&b=c#d\\"})
+        self.assertTrue(response.context["include_purldb"])
+        self.assertContains(response, "'?q=a%26b%3Dc%23d%5C'")
+
+    def test_global_search_list_view_full_list_link_is_url_encoded(self):
+        Owner.objects.create(name="Smith&Sons", dataspace=self.dataspace1)
+        self.client.login(username=self.user.username, password="secret")
+
+        response = self.client.get(reverse("global_search"), data={"q": "Smith&Sons"})
+        self.assertContains(response, 'href="/owners/?q=Smith%26Sons"')
 
     @override_settings(REFERENCE_DATASPACE="Dataspace")
     def test_global_search_list_view_product_availability(self):

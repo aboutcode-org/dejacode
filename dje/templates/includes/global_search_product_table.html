@@ -6,7 +6,7 @@
       {% trans 'Product' %}
       <small class="text-muted">
         {{ results.paginator_count|intcomma }} result{{ results.paginator_count|pluralize }} for this search.
-        Click <a href="{% url 'product_portfolio:product_list' %}?q={{ search_query }}">here</a> to see the full list.
+        Click <a href="{% url 'product_portfolio:product_list' %}?q={{ search_query|urlencode }}">here</a> to see the full list.
       </small>
     </h4>
     <table class="table table-bordered table-striped table-md text-break">

@@ -140,7 +140,7 @@
             const purldb_section = $('#purldb');
             if (purldb_section.length) {
                 $.ajax({
-                    url: '{{ purldb_search_table_url }}' + '?q={{ search_query }}',
+                    url: '{{ purldb_search_table_url }}' + '?q={{ search_query|urlencode }}',
                     type: 'GET',
                     success: function(data) {
                         purldb_section.html(data);
