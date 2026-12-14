@@ -19,6 +19,10 @@ class PurlDB(BaseService):
         super().__init__(*args, **kwargs)
         self.package_api_url = f"{self.api_url}packages/"
 
+    def is_enabled(self):
+        """Return True if PurlDB is configured and its access enabled in the Dataspace."""
+        return self.dataspace.enable_purldb_access and self.is_configured()
+
     def get_package_list(
         self,
         search=None,

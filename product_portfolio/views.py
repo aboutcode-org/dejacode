@@ -821,8 +821,7 @@ class ProductDetailsView(
 
         context["purldb_enabled"] = all(
             [
-                PurlDB(user.dataspace).is_configured(),
-                user.dataspace.enable_purldb_access,
+                PurlDB(user.dataspace).is_enabled(),
                 context["is_user_dataspace"],
             ]
         )
@@ -2683,13 +2682,7 @@ def check_package_version_ajax_view(request, dataspace, name, version=""):
     user = request.user
     purldb = PurlDB(user.dataspace)
 
-    purldb_enabled = all(
-        [
-            purldb.is_configured(),
-            user.dataspace.enable_purldb_access,
-        ]
-    )
-    if not purldb_enabled:
+    if not purldb.is_enabled():
         raise Http404
 
     guarded_qs = Product.objects.get_queryset(user)
@@ -2785,13 +2778,20 @@ class BaseProductImportFormView(
         return super().form_valid(form)
 
 
-class LoadSBOMsView(BaseProductImportFormView):
+class BaseProductScanCodeIOImportView(BaseProductImportFormView):
+    def get_form_kwargs(self):
+        form_kwargs = super().get_form_kwargs()
+        form_kwargs["user"] = self.request.user
+        return form_kwargs
+
+
+class LoadSBOMsView(BaseProductScanCodeIOImportView):
     template_name = "product_portfolio/load_sboms_form.html"
     form_class = LoadSBOMsForm
     success_msg = "SBOM file submitted to ScanCode.io for inspection."
 
 
-class ImportManifestsView(BaseProductImportFormView):
+class ImportManifestsView(BaseProductScanCodeIOImportView):
     template_name = "product_portfolio/import_manifests_form.html"
     form_class = ImportManifestsForm
     success_msg = "Manifest file submitted to ScanCode.io for inspection."
@@ -2910,10 +2910,8 @@ def improve_packages_from_purldb_view(request, dataspace, name, version=""):
     perms = guardian_get_perms(user, product)
     has_change_permission = "change_product" in perms
 
-    purldb = PurlDB(user.dataspace)
     conditions = [
-        purldb.is_configured(),
-        user.dataspace.enable_purldb_access,
+        PurlDB(user.dataspace).is_enabled(),
         has_change_permission,
         user.dataspace.name == dataspace,
     ]

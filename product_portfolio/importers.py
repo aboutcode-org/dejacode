@@ -12,6 +12,7 @@ import time
 from collections import defaultdict
 from contextlib import contextmanager
 from contextlib import suppress
+from functools import partial
 
 from django import forms
 from django.core.exceptions import ValidationError
@@ -32,6 +33,7 @@ from component_catalog.models import PACKAGE_URL_FIELDS
 from component_catalog.models import Component
 from component_catalog.models import Package
 from dejacode_toolkit import download
+from dejacode_toolkit.purldb import PurlDB
 from dejacode_toolkit.scancodeio import ScanCodeIO
 from dje.copier import copy_object
 from dje.importers import BaseImporter
@@ -54,6 +56,7 @@ from product_portfolio.models import ProductItemPurpose
 from product_portfolio.models import ProductPackage
 from product_portfolio.models import ProductRelationStatus
 from product_portfolio.models import ScanCodeProject
+from product_portfolio.tasks import improve_packages_from_purldb_task
 from vulnerabilities.triage.signals import reevaluate_on_analysis_change
 from vulnerabilities.triage.signals import reevaluate_on_product_package_change
 from vulnerabilities.triage.tasks import reevaluate_product_triage_rulesets_task
@@ -741,6 +744,7 @@ class ImportPackageFromScanCodeIO:
         scan_all_packages=False,
         infer_download_urls=False,
         create_dependencies=False,
+        improve_packages_from_purldb=False,
     ):
         self.licensing = Licensing()
         self.created = defaultdict(list)
@@ -757,6 +761,7 @@ class ImportPackageFromScanCodeIO:
         self.scan_all_packages = scan_all_packages
         self.infer_download_urls = infer_download_urls
         self.create_dependencies = create_dependencies
+        self.improve_packages_from_purldb = improve_packages_from_purldb
 
     def save(self):
         save_start = time.perf_counter()
@@ -782,7 +787,19 @@ class ImportPackageFromScanCodeIO:
             with log_elapsed("import_dependencies"):
                 self.import_dependencies()
 
-        if self.scan_all_packages:
+        # The scans are started after the improvement, as it may add download URLs.
+        # The PurlDB access is checked again, as it may have changed since the submission.
+        if self.improve_packages_from_purldb and PurlDB(self.dataspace).is_enabled():
+            transaction.on_commit(
+                partial(
+                    improve_packages_from_purldb_task.delay,
+                    product_uuid=self.product.uuid,
+                    user_uuid=self.user.uuid,
+                    scan_all_packages=self.scan_all_packages,
+                )
+            )
+            logger.info("improve_packages_from_purldb: scheduled")
+        elif self.scan_all_packages:
             transaction.on_commit(lambda: self.product.scan_all_packages_task(self.user))
             logger.info("scan_all_packages: scheduled")
 

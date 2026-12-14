@@ -269,6 +269,11 @@ class LoadSBOMsFormSerializer(serializers.Serializer):
         default=False,
         help_text=LoadSBOMsForm.base_fields["create_dependencies"].help_text,
     )
+    improve_packages_from_purldb = serializers.BooleanField(
+        required=False,
+        default=False,
+        help_text=LoadSBOMsForm.base_fields["improve_packages_from_purldb"].help_text,
+    )
 
 
 class ImportManifestsFormSerializer(serializers.Serializer):
@@ -298,6 +303,11 @@ class ImportManifestsFormSerializer(serializers.Serializer):
         required=False,
         default=False,
         help_text=ImportManifestsForm.base_fields["create_dependencies"].help_text,
+    )
+    improve_packages_from_purldb = serializers.BooleanField(
+        required=False,
+        default=False,
+        help_text=ImportManifestsForm.base_fields["improve_packages_from_purldb"].help_text,
     )
 
 
@@ -722,7 +732,7 @@ class ProductViewSet(
         """
         product = self.get_object()
 
-        form = LoadSBOMsForm(data=request.POST, files=request.FILES)
+        form = LoadSBOMsForm(user=request.user, data=request.POST, files=request.FILES)
         if not form.is_valid():
             return Response(form.errors, status=status.HTTP_400_BAD_REQUEST)
 
@@ -739,7 +749,7 @@ class ProductViewSet(
         """
         product = self.get_object()
 
-        form = ImportManifestsForm(data=request.POST, files=request.FILES)
+        form = ImportManifestsForm(user=request.user, data=request.POST, files=request.FILES)
         if not form.is_valid():
             return Response(form.errors, status=status.HTTP_400_BAD_REQUEST)
 

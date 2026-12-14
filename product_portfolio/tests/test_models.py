@@ -1293,6 +1293,22 @@ class ProductPortfolioModelsTestCase(TestCase):
         scancode_project.status = ScanCodeProject.Status.FAILURE
         self.assertFalse(scancode_project.can_start_import)
 
+    @mock.patch("product_portfolio.importers.ImportPackageFromScanCodeIO")
+    def test_product_portfolio_scancode_project_model_import_data_from_scancodeio(
+        self, mock_importer
+    ):
+        mock_importer.return_value.save.return_value = ({}, {}, {})
+        scancode_project = ScanCodeProject.objects.create(
+            product=self.product1,
+            dataspace=self.dataspace,
+            type=ScanCodeProject.ProjectType.LOAD_SBOMS,
+            import_options={"improve_packages_from_purldb": True},
+            created_by=self.super_user,
+        )
+
+        scancode_project.import_data_from_scancodeio()
+        self.assertTrue(mock_importer.call_args.kwargs["improve_packages_from_purldb"])
+
     def test_product_portfolio_scancode_project_queryset_pending_scancodeio_run(self):
         sbom_import = ScanCodeProject.objects.create(
             product=self.product1,
