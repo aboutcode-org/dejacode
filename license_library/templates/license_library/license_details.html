@@ -11,13 +11,13 @@
 {% block javascripts %}
     {{ block.super }}
     {% if tabsets.Owner.extra %}
-      <script src="{% static "js/jquery.jsPlumb-1.7.2-min.js" %}" integrity="sha384-ITD4LUuh8ImLrJ5g55OIlG2QoiYVUuXLN9CStlO1e2SQZm0SyGfNkMiwPboMOv8D" crossorigin="anonymous"></script>
+      <script src="{% static "js/jquery.jsPlumb-1.7.2-min.js" %}"></script>
       {% include 'organization/includes/owner_hierarchy.js.html' with current_owner=object.owner parents=tabsets.Owner.extra.context.owner_parents children=tabsets.Owner.extra.context.owner_children tab_name="tab_owner" %}
     {% endif %}
 
     {% if use_annotator %}
-        <script src="{% static 'js/annotator/annotator-full.1.2.10.min.js' %}" integrity="sha384-sEO2jPWk30x9NENDIYgqrh055b5T+L2LIwyjYmR7aUa2tcilfgpuZxJk+FVfGn7B" crossorigin="anonymous"></script>
-        <script src="{% static 'js/annotator_plugins/TagsInSelect.js' %}" integrity="sha384-yM+Trrln6fWlJevLNpsQlokYACjShpZYh8lt2000xkT9CvlMZiaW0/Zqq9PnarRO" crossorigin="anonymous"></script>
+        <script src="{% static 'js/annotator/annotator-full.1.2.10.min.js' %}"></script>
+        <script src="{% static 'js/annotator_plugins/TagsInSelect.js' %}"></script>
         <script>
             (function ($) {
                 $(document).ready(function () {

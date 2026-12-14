@@ -6,12 +6,12 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     {% block extrahead %}{% endblock %}
-    <link href="{% static 'bootstrap-5.3.8/css/bootstrap.min.css' %}" rel="stylesheet" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
-    <link href="{% static 'fontawesome-free-6.5.1/css/all.min.css' %}" rel="stylesheet" integrity="sha384-t1nt8BQoYMLFN5p42tRAtuAAFQaCQODekUVeKKZrEnEyp4H2R0RHFz0KWpmj7i8g" crossorigin="anonymous">
+    <link href="{% static 'bootstrap-5.3.8/css/bootstrap.min.css' %}" rel="stylesheet">
+    <link href="{% static 'fontawesome-free-6.5.1/css/all.min.css' %}" rel="stylesheet">
     <link rel="stylesheet" href="{% static 'css/dejacode_bootstrap.css' %}">
     {% block extrastyle %}{% endblock %}
     {# This should be loaded at the end with others scripts but it breaks the inlines scripts (Add Package) #}
-    <script src="{% static 'js/jquery-3.7.1.min.js' %}" integrity="sha512-v2CJ7UaYy4JwqLDIrZUI/4hqeoQieOmAZNXBeQyjo21dadnwR+8ZaIJVT8EE2iyI61OV8e6M8PP2/4hpQINQ/g==" crossorigin="anonymous"></script>
+    <script src="{% static 'js/jquery-3.7.1.min.js' %}"></script>
     {% if FAVICON_HREF %}<link rel="icon" href="{{ FAVICON_HREF }}">{% endif %}
   </head>
   <body class="d-flex flex-column h-100 {% block bodyclass %}{% endblock %}">
@@ -30,10 +30,10 @@
       {% include FOOTER_TEMPLATE %}
     {% endblock %}
     <div id="back-to-top" class="btn btn-dark"><i class="fas fa-chevron-up"></i></div>
-    <script src="{% static 'bootstrap-5.3.8/js/bootstrap.bundle.min.js' %}" integrity="sha384-FKyoEForCGlyvwx9Hj09JcYn3nv7wiPVlz7YYwJrWVcXK/BmnVDxM+D2scQbITxI" crossorigin="anonymous"></script>
-    <script src="{% static 'js/dejacode_main.js' %}" crossorigin="anonymous"></script>
-    <script src="{% static 'js/bootstrap_theme_toggler.js' %}" crossorigin="anonymous"></script>
-    <script src="{% static 'js/htmx-2.0.3.min.js' %}" integrity="sha384-0895/pl2MU10Hqc6jd4RvrthNlDiE9U1tWmX7WRESftEDRosgxNsQG/Ze9YMRzHq" crossorigin="anonymous"></script>
+    <script src="{% static 'bootstrap-5.3.8/js/bootstrap.bundle.min.js' %}"></script>
+    <script src="{% static 'js/dejacode_main.js' %}"></script>
+    <script src="{% static 'js/bootstrap_theme_toggler.js' %}"></script>
+    <script src="{% static 'js/htmx-2.0.3.min.js' %}"></script>
     {% include 'bootstrap_base_js.html' %}
     {% block javascripts %}{% endblock %}
   </body>

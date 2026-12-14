@@ -63,7 +63,7 @@
     {{ block.super }}
     {# Those scripts tag must be placed at the bottom of the page so that their event handlers are bound after Grappelli's. #}
     {# It will not work otherwise because the event handlers here expect a new inline form to have been added (Grappelli's duty) before they execute. #}
-    <script src="{% static 'js/edit-autocomplete-link.js' %}" crossorigin="anonymous"></script>
+    <script src="{% static 'js/edit-autocomplete-link.js' %}"></script>
 {% endblock %}
 
 {% block javascripts %}

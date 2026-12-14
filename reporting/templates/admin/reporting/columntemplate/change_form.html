@@ -4,7 +4,7 @@
 
 {% block javascripts %}
     {{ block.super }}
-    <script src="{% static 'js/spin.js' %}" integrity="sha384-0LswTjFRsquDy/jvRaoLlf9tDAAVefA0sbg/kXz/PM9mflkwnfXlaMvYcfiumYUC" crossorigin="anonymous"></script>
+    <script src="{% static 'js/spin.js' %}"></script>
     <script>
         grp.jQuery(function () {
             var spinner = new Spinner({
@@ -19,7 +19,7 @@
             }).spin(document.getElementById('columntemplate_spinner'));
         });
     </script>
-    <script src="{% static 'js/require-2.1.15.js' %}" integrity="sha384-iBSirsiG9q85PtapcKPNVa3u5/zW2zZtZS69a4m/A4j9MppWCO6guAnqqKylLUfG" crossorigin="anonymous"></script>
+    <script src="{% static 'js/require-2.1.15.js' %}"></script>
     {% include 'includes/require_js.html' with js_file='js/change_columntemplate' %}
     {% include "admin/reporting/inline_sortable_fix.html" with model_name=opts.model_name sortable_field_name="seq" only %}
 {% endblock %}
