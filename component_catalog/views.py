@@ -1377,8 +1377,7 @@ class PackageDetailsView(
     def tab_purldb(self):
         dataspace = self.request.user.dataspace
         display_tab_purldb = [
-            dataspace.enable_purldb_access,
-            PurlDB(dataspace).is_configured(),
+            PurlDB(dataspace).is_enabled(),
             self.is_user_dataspace,
         ]
 
@@ -2004,14 +2003,7 @@ class PackageAddView(
     def get_entry_from_purldb(self):
         dataspace = self.request.user.dataspace
         purldb = PurlDB(dataspace)
-        is_purldb_enabled = all(
-            [
-                purldb.is_configured(),
-                dataspace.enable_purldb_access,
-            ]
-        )
-
-        if not is_purldb_enabled:
+        if not purldb.is_enabled():
             return
 
         purldb_uuid = self.request.GET.get("purldb_uuid", None)
