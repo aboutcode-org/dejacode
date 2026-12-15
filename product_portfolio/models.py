@@ -57,6 +57,7 @@ from dje.models import HistoryFieldsMixin
 from dje.models import ProductSecuredQuerySet
 from dje.models import ReferenceNotesMixin
 from dje.models import colored_icon_mixin_factory
+from dje.utils import natural_version_sort_key
 from dje.validators import generic_uri_validator
 from dje.validators import validate_url_segment
 from dje.validators import validate_version
@@ -430,6 +431,13 @@ class Product(
         through="ProductAffectedByVulnerability",
         related_name="affected_%(class)ss",
         help_text=_("Vulnerabilities directly affecting this product."),
+    )
+
+    version_sort_key = models.GeneratedField(
+        expression=natural_version_sort_key("version"),
+        output_field=models.TextField(db_collation="C"),
+        db_persist=True,
+        help_text=_("Computed from the version, to sort versions in natural order."),
     )
 
     objects = ProductSecuredManager.from_queryset(ProductQuerySet)()

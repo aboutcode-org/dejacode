@@ -17,6 +17,7 @@ from django.contrib.admindocs.views import simplify_regex
 from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
 from django.core import mail
+from django.db.models import GeneratedField
 from django.db.models import JSONField
 from django.db.models.fields.related import ForeignKey
 from django.db.models.fields.related import ManyToManyField
@@ -61,6 +62,7 @@ baker.generators.default_mapping.update(
         NoStripTextField: baker.random_gen.gen_text,
         JSONField: baker.random_gen.gen_json,
         JSONListField: baker.random_gen.gen_array,
+        GeneratedField: none,
     }
 )
 
