@@ -1587,7 +1587,7 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
 
         response = self.client.get(resolve_url("product_portfolio:product_list"))
         expected = f"""
-        <a href="{self.product1.get_absolute_url()}#activity" class="r-link">
+        <a href="{self.product1.get_absolute_url()}#activity" class="r-link float-end">
             <span class="badge text-bg-request">R</span>
         </a>"""
         self.assertContains(response, expected, html=True)
@@ -1691,6 +1691,70 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         self.assertContains(response, expected, html=True)
         product1 = response.context_data["object_list"][0]
         self.assertEqual(2, product1.productinventoryitem_count)
+
+    def test_product_portfolio_list_view_health(self):
+        self.client.login(username="nexb_user", password="secret")
+        url = resolve_url("product_portfolio:product_list")
+        product_url = self.product1.get_absolute_url()
+
+        response = self.client.get(url)
+        product_count = len(response.context_data["object_list"])
+        self.assertContains(response, "</i> OK</span>", count=product_count)
+
+        owner = Owner.objects.create(name="Owner", dataspace=self.dataspace)
+        license_content_type = ContentType.objects.get_for_model(License)
+        for compliance_alert in [UsagePolicy.Compliance.ERROR, UsagePolicy.Compliance.WARNING]:
+            usage_policy = UsagePolicy.objects.create(
+                label=compliance_alert,
+                icon="icon",
+                content_type=license_content_type,
+                compliance_alert=compliance_alert,
+                dataspace=self.dataspace,
+            )
+            license = License.objects.create(
+                key=compliance_alert,
+                name=compliance_alert,
+                short_name=compliance_alert,
+                owner=owner,
+                usage_policy=usage_policy,
+                dataspace=self.dataspace,
+            )
+            ProductPackage.objects.create(
+                product=self.product1,
+                package=make_package(self.dataspace, risk_score=7.5),
+                license_expression=license.key,
+                dataspace=self.dataspace,
+            )
+        ProductPolicyViolation.objects.create(
+            product=self.product1,
+            rule_type="usage_policy_error",
+            violation_count=3,
+            dataspace=self.dataspace,
+        )
+
+        response = self.client.get(url)
+        product1 = response.context_data["object_list"][0]
+        self.assertEqual(7.5, product1.max_risk_score)
+        self.assertEqual(1, product1.license_error_count)
+        self.assertEqual(1, product1.license_warning_count)
+        self.assertEqual(1, product1.policy_violation_count)
+        self.assertContains(response, f'href="{product_url}#vulnerabilities"')
+        expected = '<span class="badge bg-warning-subtle text-warning-emphasis">Risk 7.5</span>'
+        self.assertContains(response, expected, html=True)
+        self.assertContains(
+            response,
+            f'href="{product_url}?licenses-usage_policy__compliance_alert=error#licenses"'
+            ' title="1 license with a compliance error"',
+        )
+        self.assertContains(
+            response,
+            f'href="{product_url}?licenses-usage_policy__compliance_alert=warning#licenses"'
+            ' title="1 license with a compliance warning"',
+        )
+        self.assertContains(
+            response, f'href="{product_url}#compliance" title="1 policy rule triggered"'
+        )
+        self.assertContains(response, "</i> OK</span>", count=product_count - 1)
 
     def make_product3_versions(self):
         for version in ["1.35.15", "1.37.0", "13.3.3-build180"]:

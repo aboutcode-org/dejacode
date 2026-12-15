@@ -35,6 +35,7 @@ from django.db.models import Q
 from django.db.models import Subquery
 from django.db.models import Sum
 from django.db.models import prefetch_related_objects
+from django.db.models.functions import Coalesce
 from django.db.models.functions import Lower
 from django.forms import modelformset_factory
 from django.http import FileResponse
@@ -146,6 +147,7 @@ from product_portfolio.models import CodebaseResource
 from product_portfolio.models import Product
 from product_portfolio.models import ProductComponent
 from product_portfolio.models import ProductDependency
+from product_portfolio.models import ProductInventoryItem
 from product_portfolio.models import ProductPackage
 from product_portfolio.models import ProductRelationshipMixin
 from product_portfolio.models import ScanCodeProject
@@ -204,8 +206,28 @@ class BaseProductViewMixin:
         )
 
 
+def product_subquery(queryset, aggregate):
+    """Return the `aggregate` of `queryset` for the outer product, as a subquery."""
+    return Subquery(
+        queryset.filter(product=OuterRef("pk"))
+        .order_by()
+        .values("product")
+        .annotate(value=aggregate)
+        .values("value")
+    )
+
+
+def license_alert_count(compliance_alert):
+    product_packages = ProductPackage.objects.filter(
+        licenses__usage_policy__compliance_alert=compliance_alert
+    )
+    count = Count("licenses", distinct=True)
+    return Coalesce(product_subquery(product_packages, count), 0)
+
+
 def with_product_list_row_data(queryset):
     """Add the data displayed in a row of the product list."""
+    # Subqueries: joins on the inventory, packages and licenses would multiply the rows.
     return (
         queryset.select_related(
             "owner",
@@ -214,8 +236,16 @@ def with_product_list_row_data(queryset):
         .prefetch_related(
             "licenses__usage_policy",
         )
+        .with_policy_violation_count()
         .annotate(
-            productinventoryitem_count=Count("productinventoryitem", distinct=True),
+            productinventoryitem_count=Coalesce(
+                product_subquery(ProductInventoryItem.objects.all(), Count("pk")), 0
+            ),
+            max_risk_score=product_subquery(
+                ProductPackage.objects.all(), Max("weighted_risk_score")
+            ),
+            license_error_count=license_alert_count("error"),
+            license_warning_count=license_alert_count("warning"),
         )
     )
 
@@ -230,13 +260,16 @@ class ProductListView(
     template_list_table = "product_portfolio/tables/product_list_table.html"
     put_results_in_session = False
     table_headers = (
-        Header("name", "Product name", filter="is_vulnerable"),
+        Header("name", "Product name"),
         Header("version", "Version"),
-        Header("license_expression", "License", filter="licenses"),
-        Header("owner", "Owner"),
-        Header("configuration_status", "Status", filter="configuration_status"),
+        Header("license_expression", "License"),
+        Header("configuration_status", "Status"),
+        Header(
+            "health",
+            "Health",
+            help_text="Highest vulnerability risk score, licenses with compliance alerts, policy rules triggered",
+        ),
         Header("productinventoryitem_count", "Inventory", help_text="Inventory count"),
-        Header("keywords", "Keywords", filter="keywords"),
         Header("last_modified_date", "Modified"),
     )
     product_ordering = {

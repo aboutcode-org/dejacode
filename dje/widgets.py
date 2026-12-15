@@ -205,6 +205,33 @@ class BootstrapSelectMultipleWidget(BootstrapSelectMixin, widgets.SelectMultiple
     pass
 
 
+class LabeledBootstrapSelectMultipleWidget(BootstrapSelectMultipleWidget):
+    """Render as a button displaying the filter label and the selection count, for a filter bar."""
+
+    def __init__(self, label, **kwargs):
+        self.label = label
+        super().__init__(**kwargs)
+
+    def get_context(self, name, value, attrs):
+        context = super().get_context(name, value, attrs)
+        style = "btn btn-sm btn-outline-dark"
+        if value:
+            style += " active"
+        context["widget"]["attrs"].update(
+            {
+                # The active state is set on the button through `data-style`.
+                "class": "bootstrap-select-filter show-tick",
+                "title": _("{label}: All").format(label=self.label),
+                "data-style": style,
+                "data-width": "fit",
+                "data-dropdown-align-right": "false",
+                "data-selected-text-format": "count>0",
+                "data-count-selected-text": _("{label}: {{0}} selected").format(label=self.label),
+            }
+        )
+        return context
+
+
 class AdminAwesompleteInputWidget(AdminTextInputWidget):
     class Media:
         css = {

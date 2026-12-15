@@ -3,7 +3,7 @@
 {% endfor %}
 {% if remaining_count %}
   <tr class="product-version-row" data-parent-uuid="{{ parent_uuid }}">
-    <td colspan="9" class="py-1">
+    <td colspan="8" class="py-1">
       <button class="btn btn-link btn-sm text-decoration-none" type="button" hx-get="{% url 'product_portfolio:product_list_versions' %}?{{ load_more_query }}" hx-target="closest tr" hx-swap="outerHTML">
         <i class="fas fa-angles-down fa-xs me-1" aria-hidden="true"></i>Show {{ next_count }} more version{{ next_count|pluralize }} ({{ remaining_count }} remaining)
       </button>

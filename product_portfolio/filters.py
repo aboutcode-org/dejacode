@@ -31,6 +31,8 @@ from dje.filters import SearchFilter
 from dje.widgets import BootstrapSelectMultipleWidget
 from dje.widgets import DropDownRightWidget
 from dje.widgets import DropDownWidget
+from dje.widgets import LabeledBootstrapSelectMultipleWidget
+from dje.widgets import LabeledDropDownWidget
 from license_library.models import License
 from policy.rules import RULE_REGISTRY
 from product_portfolio.models import CodebaseResource
@@ -224,6 +226,25 @@ class ProductListFilterSet(ProductFilterSet):
         },
         empty_label="Default",
     )
+    filter_bar_labels = {
+        "configuration_status": _("Status"),
+        "licenses": _("License"),
+        "keywords": _("Keyword"),
+        "primary_language": _("Language"),
+    }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field_name, label in self.filter_bar_labels.items():
+            widget = self.filters[field_name].extra["widget"]
+            self.filters[field_name].extra["widget"] = LabeledBootstrapSelectMultipleWidget(
+                label=label,
+                search=widget.search,
+                search_placeholder=widget.search_placeholder,
+            )
+        self.filters["is_vulnerable"].extra["widget"] = LabeledDropDownWidget(
+            label=_("Vulnerabilities")
+        )
 
 
 class BaseProductRelationFilterSet(DataspacedFilterSet):

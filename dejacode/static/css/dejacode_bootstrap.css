@@ -1021,6 +1021,19 @@ select.bootstrap-select-filter {
 .bootstrap-select .hidden {
   display: none !important;
 }
+/* Filter bar buttons display their label, unlike the table header filters */
+.filter-bar .bootstrap-select .filter-option {
+  display: block !important;
+}
+.filter-bar .bootstrap-select button.dropdown-toggle {
+  height: auto;
+}
+.filter-bar .bootstrap-select > .dropdown-toggle.bs-placeholder {
+  color: var(--bs-btn-color);
+}
+.filter-bar .bootstrap-select > .dropdown-toggle.bs-placeholder:is(:hover, :active, .show) {
+  color: var(--bs-btn-hover-color);
+}
 .bootstrap-select .dropdown-menu {
   width: 250px;
 }

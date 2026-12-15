@@ -10,6 +10,21 @@
   {{ block.super }}
 {% endblock %}
 
+{% block template_list_table %}
+  <div class="filter-bar d-flex flex-wrap align-items-center gap-2 px-3 py-2 mb-3 bg-body-tertiary border rounded-3">
+    <span class="small fw-semibold text-uppercase text-body-secondary me-1">{% trans "Filters" %}</span>
+    {{ filter.form.configuration_status }}
+    {{ filter.form.licenses }}
+    {{ filter.form.keywords }}
+    {{ filter.form.primary_language }}
+    {{ filter.form.is_vulnerable }}
+    {% if filter.is_active %}
+      <a class="ms-auto small" href="{{ request.path }}">{% trans "Clear filters" %}</a>
+    {% endif %}
+  </div>
+  {{ block.super }}
+{% endblock %}
+
 {% block javascripts %}
     {{ block.super }}
     <script>
