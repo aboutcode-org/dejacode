@@ -1278,6 +1278,16 @@ class ProductPortfolioModelsTestCase(TestCase):
         self.assertEqual(self.product1.version, cyclonedx_data.version)
         self.assertEqual(str(self.product1.uuid), str(cyclonedx_data.bom_ref))
 
+    def test_product_model_get_resolved_dependencies(self):
+        package1 = make_package(self.dataspace)
+        package2 = make_package(self.dataspace)
+        make_product_dependency(self.product1, resolved_to_package=package1)
+        make_product_dependency(self.product1, for_package=package1, resolved_to_package=package2)
+        make_product_dependency(self.product1, for_package=package2)
+
+        expected = {(None, package1.id), (package1.id, package2.id)}
+        self.assertEqual(expected, set(self.product1.get_resolved_dependencies()))
+
     def test_product_portfolio_scancode_project_model_can_start_import(self):
         scancode_project = ScanCodeProject.objects.create(
             product=self.product1,

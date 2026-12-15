@@ -16,6 +16,7 @@ from django.test import TestCase
 
 from cyclonedx.model import bom as cyclonedx_bom
 
+from component_catalog.tests import make_component
 from component_catalog.tests import make_package
 from dejacode import __version__ as dejacode_version
 from dje import outputs
@@ -23,6 +24,8 @@ from dje.models import Dataspace
 from dje.tests import create_superuser
 from dje.tests import create_user
 from product_portfolio.models import Product
+from product_portfolio.tests import make_product_component
+from product_portfolio.tests import make_product_dependency
 from product_portfolio.tests import make_product_package
 from vulnerabilities.tests import VulnerabilityAnalysis
 from vulnerabilities.tests import make_vulnerability
@@ -149,6 +152,65 @@ class OutputsTestCase(TestCase):
     def test_outputs_get_cyclonedx_bom(self):
         bom = outputs.get_cyclonedx_bom(instance=self.product1, user=self.super_user)
         self.assertIsInstance(bom, cyclonedx_bom.Bom)
+
+    def get_cyclonedx_dependencies(self, instance):
+        bom = outputs.get_cyclonedx_bom(instance=instance, user=self.super_user)
+        bom_as_dict = json.loads(outputs.get_cyclonedx_bom_json(bom))
+        return {entry["ref"]: entry.get("dependsOn", []) for entry in bom_as_dict["dependencies"]}
+
+    def test_outputs_get_cyclonedx_bom_dependencies(self):
+        product = Product.objects.create(name="Product", dataspace=self.dataspace)
+        package_a = make_package(self.dataspace, package_url="pkg:npm/a@1.0")
+        package_b = make_package(self.dataspace, package_url="pkg:npm/b@1.0")
+        package_c = make_package(self.dataspace, package_url="pkg:npm/c@1.0")
+        package_not_in_product = make_package(self.dataspace, package_url="pkg:npm/d@1.0")
+        for package in [package_a, package_b, package_c]:
+            make_product_package(product, package)
+        component = make_component(self.dataspace)
+        make_product_component(product, component)
+
+        make_product_dependency(product, resolved_to_package=package_a)
+        make_product_dependency(product, for_package=package_b, resolved_to_package=package_a)
+        make_product_dependency(product, for_package=package_b, resolved_to_package=package_c)
+        make_product_dependency(
+            product, for_package=package_c, resolved_to_package=package_not_in_product
+        )
+        make_product_dependency(product, for_package=package_c)
+        make_product_dependency(
+            product, for_package=package_not_in_product, resolved_to_package=package_b
+        )
+
+        dependencies = self.get_cyclonedx_dependencies(product)
+        expected = {
+            str(product.uuid): sorted(["pkg:npm/a@1.0", "pkg:npm/b@1.0", str(component.uuid)]),
+            "pkg:npm/a@1.0": [],
+            "pkg:npm/b@1.0": ["pkg:npm/a@1.0", "pkg:npm/c@1.0"],
+            "pkg:npm/c@1.0": [],
+            str(component.uuid): [],
+        }
+        self.assertEqual(expected, dependencies)
+
+        product_without_dependencies = Product.objects.create(
+            name="Product without dependencies", dataspace=self.dataspace
+        )
+        for package in [package_a, package_b]:
+            make_product_package(product_without_dependencies, package)
+        dependencies = self.get_cyclonedx_dependencies(product_without_dependencies)
+        expected = {
+            str(product_without_dependencies.uuid): ["pkg:npm/a@1.0", "pkg:npm/b@1.0"],
+            "pkg:npm/a@1.0": [],
+            "pkg:npm/b@1.0": [],
+        }
+        self.assertEqual(expected, dependencies)
+
+        bom = outputs.get_cyclonedx_bom(instance=package_a, user=self.super_user)
+        self.assertEqual(0, len(bom.dependencies))
+
+        bom = outputs.get_cyclonedx_bom(
+            instance=product, user=self.super_user, include_components=False
+        )
+        self.assertEqual(0, len(bom.components))
+        self.assertEqual(0, len(bom.dependencies))
 
     def test_outputs_get_cyclonedx_bom_include_vex(self):
         package_in_product = make_package(self.dataspace, package_url="pkg:type/name")
