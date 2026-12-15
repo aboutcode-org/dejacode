@@ -272,13 +272,19 @@ class ProductQuerySet(DataspacedQuerySet):
 
     def with_product_list_counts(self):
         """Annotate the inventory count, highest weighted risk score and license alert counts."""
+        # Packages under the risk threshold are excluded, as in the vulnerabilities tab.
+        above_risk_threshold = ProductPackage.objects.filter(
+            weighted_risk_score__gte=Coalesce(
+                OuterRef("risk_threshold"), Value(0), output_field=DecimalField()
+            )
+        )
         # Subqueries: joins on the inventory, packages and licenses would multiply the rows.
-        return self.annotate(
+        return self.with_risk_threshold().annotate(
             productinventoryitem_count=Coalesce(
                 product_subquery(ProductInventoryItem.objects.all(), Count("pk")), 0
             ),
             max_weighted_risk_score=product_subquery(
-                ProductPackage.objects.all(), Max("weighted_risk_score")
+                above_risk_threshold, Max("weighted_risk_score")
             ),
             license_error_count=license_alert_count("error"),
             license_warning_count=license_alert_count("warning"),

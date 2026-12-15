@@ -14,6 +14,7 @@ from collections import defaultdict
 from collections import namedtuple
 from operator import attrgetter
 from urllib.parse import unquote_plus
+from urllib.parse import urlencode
 
 from django.conf import settings
 from django.contrib import messages
@@ -206,6 +207,14 @@ class BaseProductViewMixin:
         )
 
 
+def get_product_list_queryset(user):
+    """Return the products the `user` can view, as listed in the product list."""
+    return Product.objects.get_queryset(
+        user=user,
+        perms="view_product",
+    ).with_has_vulnerable_packages()
+
+
 def with_product_list_row_data(queryset):
     """Add the data displayed in a row of the product list."""
     return (
@@ -254,10 +263,7 @@ class ProductListView(
     }
 
     def get_queryset(self):
-        return self.model.objects.get_queryset(
-            user=self.request.user,
-            perms="view_product",
-        ).with_has_vulnerable_packages()
+        return get_product_list_queryset(self.request.user)
 
     def get_product_groups(self, queryset):
         """Return the product names in the list order, with their matching versions data."""
@@ -359,16 +365,15 @@ class ProductListVersionsView(
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         name = self.request.GET.get("name")
+        parent_uuid = self.request.GET.get("parent")
         offset = self.request.GET.get("offset", "1")
         # The length bound keeps the value within the PostgreSQL OFFSET range.
-        if not name or not offset.isdecimal() or len(offset) > 9 or int(offset) < 1:
+        is_valid_offset = offset.isdecimal() and len(offset) <= 9 and int(offset) >= 1
+        if not name or not is_uuid4(parent_uuid) or not is_valid_offset:
             raise Http404
 
         offset = int(offset)
-        product_qs = Product.objects.get_queryset(
-            user=self.request.user,
-            perms="view_product",
-        ).with_has_vulnerable_packages()
+        product_qs = get_product_list_queryset(self.request.user)
         filterset = ProductListFilterSet(
             self.request.GET,
             queryset=product_qs.filter(name=name),
@@ -383,11 +388,20 @@ class ProductListVersionsView(
         remaining_count = max(matching_versions.count() - next_offset, 0)
         load_more_query = self.request.GET.copy()
         load_more_query["offset"] = next_offset
+        # The product list filters, kept in the links as on the product list rows
+        list_query = self.request.GET.copy()
+        for parameter in ("name", "parent", "offset"):
+            list_query.pop(parameter, None)
+        preserved_filters = ""
+        if list_query:
+            preserved_filters = urlencode({"_list_filters": list_query.urlencode()})
         context.update(
             {
                 "products": products,
                 "dataspace": self.request.user.dataspace,
-                "parent_uuid": self.request.GET.get("parent"),
+                "opts": Product._meta,
+                "preserved_filters": preserved_filters,
+                "parent_uuid": parent_uuid,
                 "remaining_count": remaining_count,
                 "next_count": min(remaining_count, self.limit),
                 "load_more_query": load_more_query.urlencode(),

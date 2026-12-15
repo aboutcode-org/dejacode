@@ -62,28 +62,28 @@
         <a class="text-decoration-none" href="{% inject_preserved_filters product_url %}#vulnerabilities" data-bs-toggle="tooltip" title="Highest vulnerability risk score">
           {% include 'vulnerabilities/includes/risk_score_badge.html' with risk_score=product.max_weighted_risk_score icon="fas fa-bug" only %}
         </a>
-      {% elif product.has_vulnerable_packages %}
+      {% elif product.max_weighted_risk_score is not None %}
         {# A weighted risk score of 0.0, from a purpose with no exposure #}
         <a class="badge bg-secondary-subtle text-secondary-emphasis text-decoration-none" href="{% inject_preserved_filters product_url %}#vulnerabilities" data-bs-toggle="tooltip" title="Vulnerable packages">
           <i class="fas fa-bug" aria-hidden="true"></i>
         </a>
       {% endif %}
       {% if product.license_error_count %}
-        <a class="badge bg-danger-subtle text-danger-emphasis text-decoration-none" href="{{ product_url }}#compliance" data-bs-toggle="tooltip" title="{{ product.license_error_count }} license{{ product.license_error_count|pluralize }} with a compliance error">
+        <a class="badge bg-danger-subtle text-danger-emphasis text-decoration-none" href="{% inject_preserved_filters product_url %}#compliance" data-bs-toggle="tooltip" title="{{ product.license_error_count }} license{{ product.license_error_count|pluralize }} with a compliance error">
           <i class="fas fa-scale-balanced" aria-hidden="true"></i> {{ product.license_error_count }}
         </a>
       {% endif %}
       {% if product.license_warning_count %}
-        <a class="badge bg-warning-subtle text-warning-emphasis text-decoration-none" href="{{ product_url }}#compliance" data-bs-toggle="tooltip" title="{{ product.license_warning_count }} license{{ product.license_warning_count|pluralize }} with a compliance warning">
+        <a class="badge bg-warning-subtle text-warning-emphasis text-decoration-none" href="{% inject_preserved_filters product_url %}#compliance" data-bs-toggle="tooltip" title="{{ product.license_warning_count }} license{{ product.license_warning_count|pluralize }} with a compliance warning">
           <i class="fas fa-scale-balanced" aria-hidden="true"></i> {{ product.license_warning_count }}
         </a>
       {% endif %}
       {% if product.policy_violation_count %}
-        <a class="badge bg-danger-subtle text-danger-emphasis text-decoration-none" href="{{ product_url }}#compliance" data-bs-toggle="tooltip" title="{{ product.policy_violation_count }} policy rule{{ product.policy_violation_count|pluralize }} triggered">
+        <a class="badge bg-danger-subtle text-danger-emphasis text-decoration-none" href="{% inject_preserved_filters product_url %}#compliance" data-bs-toggle="tooltip" title="{{ product.policy_violation_count }} policy rule{{ product.policy_violation_count|pluralize }} triggered">
           <i class="fas fa-shield-halved" aria-hidden="true"></i> {{ product.policy_violation_count }}
         </a>
       {% endif %}
-      {% if not product.has_vulnerable_packages and not product.license_error_count and not product.license_warning_count and not product.policy_violation_count %}
+      {% if product.max_weighted_risk_score is None and not product.license_error_count and not product.license_warning_count and not product.policy_violation_count %}
         <span class="badge bg-success-subtle text-success-emphasis"><i class="fas fa-circle-check" aria-hidden="true"></i> OK</span>
       {% endif %}
     </div>

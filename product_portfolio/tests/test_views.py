@@ -1763,7 +1763,18 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         )
         self.assertContains(response, "</i> OK</span>", count=product_count - 1)
 
+        # Packages under the product risk threshold are not counted
+        self.product1.update(vulnerabilities_risk_threshold=8)
+        response = self.client.get(url)
+        self.assertIsNone(response.context_data["object_list"][0].max_weighted_risk_score)
+        self.assertNotContains(response, f'href="{product_url}#vulnerabilities"')
+
+        self.product1.update(vulnerabilities_risk_threshold=7.5)
+        response = self.client.get(url)
+        self.assertEqual(7.5, response.context_data["object_list"][0].max_weighted_risk_score)
+
         # A purpose without exposure weights the risk score to 0.0
+        self.product1.update(vulnerabilities_risk_threshold=None)
         ProductPackage.objects.filter(product=self.product1).update(weighted_risk_score=0)
         response = self.client.get(url)
         self.assertContains(response, 'data-bs-toggle="tooltip" title="Vulnerable packages"')
@@ -1819,7 +1830,7 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
 
         url = resolve_url("product_portfolio:product_list_versions")
         with self.assertMaxQueries(6):
-            self.client.get(url, {"name": "Product3"})
+            self.client.get(url, {"name": "Product3", "parent": self.product1.uuid})
 
     def make_product3_versions(self):
         for version in ["1.35.15", "1.37.0", "13.3.3-build180"]:
@@ -1927,31 +1938,50 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         url = resolve_url("product_portfolio:product_list_versions")
         self.make_product3_versions()
 
-        response = self.client.get(url, {"name": "Product3"})
+        response = self.client.get(url, {"name": "Product3", "parent": self.product1.uuid})
         versions = [product.version for product in response.context_data["products"]]
         self.assertEqual(["1.37.0", "1.35.15", "1.0"], versions)
         self.assertEqual(0, response.context_data["remaining_count"])
 
-        response = self.client.get(url, {"name": "Product3", "primary_language": "C"})
+        response = self.client.get(
+            url, {"name": "Product3", "parent": self.product1.uuid, "primary_language": "C"}
+        )
         versions = [product.version for product in response.context_data["products"]]
         self.assertEqual(["1.37.0", "1.35.15"], versions)
 
         with mock.patch.object(ProductListVersionsView, "limit", 2):
-            response = self.client.get(url, {"name": "Product3"})
+            response = self.client.get(url, {"name": "Product3", "parent": self.product1.uuid})
             versions = [product.version for product in response.context_data["products"]]
             self.assertEqual(["1.37.0", "1.35.15"], versions)
             self.assertContains(response, "Show 1 more version (1 remaining)")
             self.assertContains(response, "offset=3")
 
-            response = self.client.get(url, {"name": "Product3", "offset": 3})
+            response = self.client.get(
+                url, {"name": "Product3", "parent": self.product1.uuid, "offset": 3}
+            )
             versions = [product.version for product in response.context_data["products"]]
             self.assertEqual(["1.0"], versions)
 
         self.assertEqual(404, self.client.get(url).status_code)
-        self.assertEqual(404, self.client.get(url, {"name": "Product3", "offset": "x"}).status_code)
-        self.assertEqual(404, self.client.get(url, {"name": "Product3", "offset": 0}).status_code)
+        for parent in ["", "<script>"]:
+            response = self.client.get(url, {"name": "Product3", "parent": parent})
+            self.assertEqual(404, response.status_code)
+        self.assertEqual(
+            404,
+            self.client.get(
+                url, {"name": "Product3", "parent": self.product1.uuid, "offset": "x"}
+            ).status_code,
+        )
+        self.assertEqual(
+            404,
+            self.client.get(
+                url, {"name": "Product3", "parent": self.product1.uuid, "offset": 0}
+            ).status_code,
+        )
         for offset in ["9" * 20, "9" * 5000]:
-            response = self.client.get(url, {"name": "Product3", "offset": offset})
+            response = self.client.get(
+                url, {"name": "Product3", "parent": self.product1.uuid, "offset": offset}
+            )
             self.assertEqual(404, response.status_code)
 
     def test_product_portfolio_list_versions_view_same_sort_key(self):
@@ -1968,9 +1998,36 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         self.assertIn(parent, response.context_data["object_list"])
 
         url = resolve_url("product_portfolio:product_list_versions")
-        response = self.client.get(url, {"name": "Product3"})
+        response = self.client.get(url, {"name": "Product3", "parent": self.product1.uuid})
         versions = [product.version for product in response.context_data["products"]]
         self.assertEqual(["1.00"], versions)
+
+    def test_product_portfolio_list_versions_view_preserved_filters(self):
+        self.client.login(username="nexb_user", password="secret")
+        self.make_product3_versions()
+        url = resolve_url("product_portfolio:product_list_versions")
+
+        response = self.client.get(url, {"name": "Product3", "parent": self.product1.uuid})
+        self.assertNotContains(response, "_list_filters")
+
+        data = {"name": "Product3", "parent": self.product1.uuid, "primary_language": "C"}
+        response = self.client.get(url, data)
+        self.assertContains(response, '?_list_filters=primary_language%3DC">1.37.0</a>')
+
+    def test_product_portfolio_list_view_object_permissions(self):
+        self.make_product3_versions()
+        visible_version = Product.unsecured_objects.get(name="Product3", version="1.37.0")
+        assign_perm("view_product", self.basic_user, visible_version)
+        self.client.login(username="basic_user", password="secret")
+
+        response = self.client.get(resolve_url("product_portfolio:product_list"))
+        self.assertEqual([visible_version], response.context_data["object_list"])
+        self.assertEqual(1, response.context_data["object_list"][0].matching_version_count)
+        self.assertNotContains(response, 'hx-get="/products/versions/')
+
+        url = resolve_url("product_portfolio:product_list_versions")
+        response = self.client.get(url, {"name": "Product3", "parent": visible_version.uuid})
+        self.assertEqual([], list(response.context_data["products"]))
 
     def test_product_portfolio_list_versions_view_secured(self):
         url = resolve_url("product_portfolio:product_list_versions")
@@ -1981,12 +2038,12 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         self.assertRedirects(response, f"/login/?next={url}%3Fname%3DProduct3")
 
         self.client.login(username="alternate_user", password="secret")
-        response = self.client.get(url, {"name": "Product3"})
+        response = self.client.get(url, {"name": "Product3", "parent": self.product1.uuid})
         versions = [product.version for product in response.context_data["products"]]
         self.assertEqual(["1.0"], versions)
 
         self.client.login(username="basic_user", password="secret")
-        response = self.client.get(url, {"name": "Product3"})
+        response = self.client.get(url, {"name": "Product3", "parent": self.product1.uuid})
         self.assertEqual([], list(response.context_data["products"]))
 
     def test_product_portfolio_product_tree_comparison_view_proper(self):
