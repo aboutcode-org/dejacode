@@ -6,6 +6,7 @@
 # See https://aboutcode.org for more information about AboutCode FOSS projects.
 #
 
+import datetime
 import io
 import json
 from unittest import mock
@@ -1587,7 +1588,8 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
 
         response = self.client.get(resolve_url("product_portfolio:product_list"))
         expected = f"""
-        <a href="{self.product1.get_absolute_url()}#activity" class="r-link float-end">
+        <a href="{self.product1.get_absolute_url()}#activity" class="r-link float-end"
+           data-bs-toggle="tooltip" data-bs-placement="bottom" title="Request view">
             <span class="badge text-bg-request">R</span>
         </a>"""
         self.assertContains(response, expected, html=True)
@@ -1734,7 +1736,7 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
 
         response = self.client.get(url)
         product1 = response.context_data["object_list"][0]
-        self.assertEqual(7.5, product1.max_risk_score)
+        self.assertEqual(7.5, product1.max_weighted_risk_score)
         self.assertEqual(1, product1.license_error_count)
         self.assertEqual(1, product1.license_warning_count)
         self.assertEqual(1, product1.policy_violation_count)
@@ -1746,13 +1748,13 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         self.assertContains(response, expected, html=True)
         self.assertContains(
             response,
-            f'href="{product_url}?licenses-usage_policy__compliance_alert=error#licenses"'
-            ' data-bs-toggle="tooltip" title="1 license with a compliance error"',
+            f'href="{product_url}#compliance" data-bs-toggle="tooltip"'
+            ' title="1 license with a compliance error"',
         )
         self.assertContains(
             response,
-            f'href="{product_url}?licenses-usage_policy__compliance_alert=warning#licenses"'
-            ' data-bs-toggle="tooltip" title="1 license with a compliance warning"',
+            f'href="{product_url}#compliance" data-bs-toggle="tooltip"'
+            ' title="1 license with a compliance warning"',
         )
         self.assertContains(
             response,
@@ -1760,6 +1762,64 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
             ' title="1 policy rule triggered"',
         )
         self.assertContains(response, "</i> OK</span>", count=product_count - 1)
+
+        # A purpose without exposure weights the risk score to 0.0
+        ProductPackage.objects.filter(product=self.product1).update(weighted_risk_score=0)
+        response = self.client.get(url)
+        self.assertContains(response, 'data-bs-toggle="tooltip" title="Vulnerable packages"')
+
+    def test_product_portfolio_list_view_filter_bar(self):
+        self.client.login(username="nexb_user", password="secret")
+        url = resolve_url("product_portfolio:product_list")
+        ProductStatus.objects.create(label="Released", dataspace=self.dataspace)
+
+        response = self.client.get(url)
+        for label in ["Status", "License", "Keyword", "Language"]:
+            self.assertContains(response, f'data-filter-label="{label}"')
+        self.assertContains(response, '<span class="opacity-75">Vulnerabilities:</span> All')
+        self.assertContains(response, 'data-style="btn btn-sm btn-outline-dark"', count=4)
+        self.assertNotContains(response, "Clear filters")
+
+        response = self.client.get(url, {"configuration_status": "Released"})
+        self.assertContains(response, 'data-style="btn btn-sm btn-outline-dark active"', count=1)
+        self.assertContains(response, f'<a class="ms-auto small" href="{url}">Clear filters</a>')
+
+    def test_product_portfolio_list_view_search_relevance_order(self):
+        self.client.login(username="nexb_user", password="secret")
+        url = resolve_url("product_portfolio:product_list")
+        exact_match = make_product(self.dataspace, name="log")
+        contains_match = make_product(self.dataspace, name="catalog")
+
+        response = self.client.get(url, {"q": "log"})
+        self.assertEqual([exact_match, contains_match], response.context_data["object_list"])
+
+        response = self.client.get(url, {"q": "log", "sort": "name"})
+        self.assertEqual([contains_match, exact_match], response.context_data["object_list"])
+
+    def test_product_portfolio_list_view_modified_date_of_versions(self):
+        self.client.login(username="nexb_user", password="secret")
+        url = resolve_url("product_portfolio:product_list")
+        latest_version = make_product(self.dataspace, name="Product3", version="2.0")
+        recently_modified = make_product(self.dataspace, name="Product3", version="1.0")
+        Product.unsecured_objects.filter(pk=latest_version.pk).update(
+            last_modified_date=recently_modified.last_modified_date - datetime.timedelta(days=365)
+        )
+
+        response = self.client.get(url, {"sort": "-last_modified_date"})
+        product3 = response.context_data["object_list"][0]
+        self.assertEqual("2.0", product3.version)
+        self.assertEqual(recently_modified.last_modified_date, product3.last_modified)
+
+    def test_product_portfolio_list_view_num_queries(self):
+        self.client.login(username="nexb_user", password="secret")
+        self.make_product3_versions()
+
+        with self.assertMaxQueries(13):
+            self.client.get(resolve_url("product_portfolio:product_list"))
+
+        url = resolve_url("product_portfolio:product_list_versions")
+        with self.assertMaxQueries(6):
+            self.client.get(url, {"name": "Product3"})
 
     def make_product3_versions(self):
         for version in ["1.35.15", "1.37.0", "13.3.3-build180"]:
@@ -1828,7 +1888,7 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         self.assertContains(response, "+3 versions")
 
         response = self.client.get(url, {"primary_language": "C"})
-        self.assertContains(response, "1 products")
+        self.assertEqual("product", response.context["results_label"])
         self.assertContains(response, "+2 versions")
 
         response = self.client.get(url, {"q": "1.0"})
@@ -1890,11 +1950,35 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         self.assertEqual(404, self.client.get(url).status_code)
         self.assertEqual(404, self.client.get(url, {"name": "Product3", "offset": "x"}).status_code)
         self.assertEqual(404, self.client.get(url, {"name": "Product3", "offset": 0}).status_code)
+        for offset in ["9" * 20, "9" * 5000]:
+            response = self.client.get(url, {"name": "Product3", "offset": offset})
+            self.assertEqual(404, response.status_code)
+
+    def test_product_portfolio_list_versions_view_same_sort_key(self):
+        self.client.login(username="nexb_user", password="secret")
+        parent = make_product(self.dataspace, name="Product3", version="1.0")
+        make_product(self.dataspace, name="Product3", version="1.00")
+        self.assertEqual(
+            *Product.unsecured_objects.filter(name="Product3").values_list(
+                "version_sort_key", flat=True
+            )
+        )
+
+        response = self.client.get(resolve_url("product_portfolio:product_list"))
+        self.assertIn(parent, response.context_data["object_list"])
+
+        url = resolve_url("product_portfolio:product_list_versions")
+        response = self.client.get(url, {"name": "Product3"})
+        versions = [product.version for product in response.context_data["products"]]
+        self.assertEqual(["1.00"], versions)
 
     def test_product_portfolio_list_versions_view_secured(self):
         url = resolve_url("product_portfolio:product_list_versions")
         self.make_product3_versions()
         make_product(self.alternate_dataspace, name="Product3", version="1.0")
+
+        response = self.client.get(url, {"name": "Product3"})
+        self.assertRedirects(response, f"/login/?next={url}%3Fname%3DProduct3")
 
         self.client.login(username="alternate_user", password="secret")
         response = self.client.get(url, {"name": "Product3"})

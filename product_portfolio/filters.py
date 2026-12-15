@@ -226,7 +226,7 @@ class ProductListFilterSet(ProductFilterSet):
         },
         empty_label="Default",
     )
-    filter_bar_labels = {
+    toolbar_filters = {
         "configuration_status": _("Status"),
         "licenses": _("License"),
         "keywords": _("Keyword"),
@@ -235,7 +235,7 @@ class ProductListFilterSet(ProductFilterSet):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        for field_name, label in self.filter_bar_labels.items():
+        for field_name, label in self.toolbar_filters.items():
             widget = self.filters[field_name].extra["widget"]
             self.filters[field_name].extra["widget"] = LabeledBootstrapSelectMultipleWidget(
                 label=label,
@@ -248,11 +248,11 @@ class ProductListFilterSet(ProductFilterSet):
 
     def get_filters_breadcrumbs(self):
         """Exclude the filters already displayed in the filter bar."""
-        filter_bar_fields = [*self.filter_bar_labels, "is_vulnerable"]
+        toolbar_fields = [*self.toolbar_filters, "is_vulnerable"]
         return [
             breadcrumb
             for breadcrumb in super().get_filters_breadcrumbs()
-            if breadcrumb["field_name"] not in filter_bar_fields
+            if breadcrumb["field_name"] not in toolbar_fields
         ]
 
 

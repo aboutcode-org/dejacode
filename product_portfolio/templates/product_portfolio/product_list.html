@@ -72,7 +72,14 @@
                 const selector = `tr[data-parent-uuid="${CSS.escape(button.dataset.uuid)}"]`;
                 document.querySelectorAll(selector).forEach(function (row) {
                     row.hidden = isExpanded;
+                    // Hidden versions leave the compare selection
+                    if (isExpanded) {
+                        row.querySelectorAll('input[type="checkbox"]').forEach(function (checkbox) {
+                            checkbox.checked = false;
+                        });
+                    }
                 });
+                handleCompareButtonDisplay();
             });
         });
 

@@ -132,11 +132,12 @@ class ModelIntrospectorTestCase(TestCase):
         # print set(test.keys()).difference(set(expected.keys()))
         self.assertEqual(expected, test)
 
-    def test_reporting_get_query_name_map_exclude_product_is_active(self):
+    def test_reporting_get_query_name_map_exclude_product_internal_fields(self):
         query_name_map = introspector.get_query_name_map(
             Product, get_fields=True, get_m2m=True, get_related_m2m=True, get_related=True
         )
         self.assertNotIn("is_active", query_name_map)
+        self.assertNotIn("version_sort_key", query_name_map)
 
     def test_reporting_grouped_fields_feature_respects_whitelist(self):
         expected = [

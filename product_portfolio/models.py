@@ -270,6 +270,39 @@ class ProductQuerySet(DataspacedQuerySet):
             ),
         )
 
+    def with_product_list_counts(self):
+        """Annotate the inventory count, highest weighted risk score and license alert counts."""
+        # Subqueries: joins on the inventory, packages and licenses would multiply the rows.
+        return self.annotate(
+            productinventoryitem_count=Coalesce(
+                product_subquery(ProductInventoryItem.objects.all(), Count("pk")), 0
+            ),
+            max_weighted_risk_score=product_subquery(
+                ProductPackage.objects.all(), Max("weighted_risk_score")
+            ),
+            license_error_count=license_alert_count("error"),
+            license_warning_count=license_alert_count("warning"),
+        )
+
+
+def product_subquery(queryset, aggregate):
+    """Return the `aggregate` of `queryset` for the outer product, as a subquery."""
+    return Subquery(
+        queryset.filter(product=OuterRef("pk"))
+        .order_by()
+        .values("product")
+        .annotate(value=aggregate)
+        .values("value")
+    )
+
+
+def license_alert_count(compliance_alert):
+    product_packages = ProductPackage.objects.filter(
+        licenses__usage_policy__compliance_alert=compliance_alert
+    )
+    count = Count("licenses", distinct=True)
+    return Coalesce(product_subquery(product_packages, count), 0)
+
 
 class ProductSecuredManager(DataspacedManager):
     """

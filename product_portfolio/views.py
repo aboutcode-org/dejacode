@@ -29,13 +29,13 @@ from django.db import transaction
 from django.db.models import Count
 from django.db.models import F
 from django.db.models import Max
+from django.db.models import Min
 from django.db.models import OuterRef
 from django.db.models import Prefetch
 from django.db.models import Q
 from django.db.models import Subquery
 from django.db.models import Sum
 from django.db.models import prefetch_related_objects
-from django.db.models.functions import Coalesce
 from django.db.models.functions import Lower
 from django.forms import modelformset_factory
 from django.http import FileResponse
@@ -53,6 +53,7 @@ from django.utils.html import format_html
 from django.utils.html import format_html_join
 from django.utils.html import mark_safe
 from django.utils.translation import gettext_lazy as _
+from django.utils.translation import ngettext
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 from django.views.decorators.http import require_POST
@@ -147,7 +148,6 @@ from product_portfolio.models import CodebaseResource
 from product_portfolio.models import Product
 from product_portfolio.models import ProductComponent
 from product_portfolio.models import ProductDependency
-from product_portfolio.models import ProductInventoryItem
 from product_portfolio.models import ProductPackage
 from product_portfolio.models import ProductRelationshipMixin
 from product_portfolio.models import ScanCodeProject
@@ -206,28 +206,8 @@ class BaseProductViewMixin:
         )
 
 
-def product_subquery(queryset, aggregate):
-    """Return the `aggregate` of `queryset` for the outer product, as a subquery."""
-    return Subquery(
-        queryset.filter(product=OuterRef("pk"))
-        .order_by()
-        .values("product")
-        .annotate(value=aggregate)
-        .values("value")
-    )
-
-
-def license_alert_count(compliance_alert):
-    product_packages = ProductPackage.objects.filter(
-        licenses__usage_policy__compliance_alert=compliance_alert
-    )
-    count = Count("licenses", distinct=True)
-    return Coalesce(product_subquery(product_packages, count), 0)
-
-
 def with_product_list_row_data(queryset):
     """Add the data displayed in a row of the product list."""
-    # Subqueries: joins on the inventory, packages and licenses would multiply the rows.
     return (
         queryset.select_related(
             "owner",
@@ -237,16 +217,7 @@ def with_product_list_row_data(queryset):
             "licenses__usage_policy",
         )
         .with_policy_violation_count()
-        .annotate(
-            productinventoryitem_count=Coalesce(
-                product_subquery(ProductInventoryItem.objects.all(), Count("pk")), 0
-            ),
-            max_risk_score=product_subquery(
-                ProductPackage.objects.all(), Max("weighted_risk_score")
-            ),
-            license_error_count=license_alert_count("error"),
-            license_warning_count=license_alert_count("warning"),
-        )
+        .with_product_list_counts()
     )
 
 
@@ -288,21 +259,33 @@ class ProductListView(
             perms="view_product",
         ).with_has_vulnerable_packages()
 
-    def get_product_ordering(self):
-        sort = self.filterset.is_bound and self.filterset.form.cleaned_data.get("sort")
-        return self.product_ordering[sort[0] if sort else "name"]
-
-    def paginate_queryset(self, queryset, page_size):
-        """Paginate on product names: one row per product, showing its latest matching version."""
-        products = (
+    def get_product_groups(self, queryset):
+        """Return the product names in the list order, with their matching versions data."""
+        groups = (
             queryset.order_by()
             .values("name")
             .annotate(
                 matching_version_count=Count("id", distinct=True),
                 last_modified=Max("last_modified_date"),
             )
-            .order_by(*self.get_product_ordering())
         )
+        sort = self.filterset.is_bound and self.filterset.form.cleaned_data.get("sort")
+        if sort:
+            return groups.order_by(*self.product_ordering[sort[0]])
+
+        # Without a requested sort, the search relevance set by the `q` filter comes first.
+        search_annotations = queryset.query.annotations
+        if "match_order" in search_annotations:
+            return groups.annotate(best_match_order=Min("match_order")).order_by(
+                "best_match_order", "name"
+            )
+        if "rank" in search_annotations:
+            return groups.annotate(best_rank=Max("rank")).order_by("-best_rank", "name")
+        return groups.order_by("name")
+
+    def paginate_queryset(self, queryset, page_size):
+        """Paginate on product names: one row per product, showing its latest matching version."""
+        products = self.get_product_groups(queryset)
         paginator, page, page_products, is_paginated = super().paginate_queryset(
             products, page_size
         )
@@ -310,7 +293,7 @@ class ProductListView(
         names = [product["name"] for product in page_products]
         latest_versions = (
             queryset.filter(name__in=names)
-            .order_by("name", "-version_sort_key")
+            .order_by("name", "-version_sort_key", "id")
             .distinct("name")
             .values("id")
         )
@@ -323,21 +306,16 @@ class ProductListView(
         for product in page_products:
             latest_product = latest_product_by_name[product["name"]]
             latest_product.matching_version_count = product["matching_version_count"]
+            # The modified date of the product is the latest among its matching versions.
+            latest_product.last_modified = product["last_modified"]
             rows.append(latest_product)
 
         return paginator, page, rows, is_paginated
 
     def get_context_data(self, **kwargs):
         context_data = super().get_context_data(**kwargs)
-        filter_query = self.request.GET.copy()
-        for parameter in ("page", "sort"):
-            filter_query.pop(parameter, None)
-        context_data.update(
-            {
-                "results_label": "products",
-                "filter_query": filter_query.urlencode(),
-            }
-        )
+        product_count = context_data["paginator"].count
+        context_data["results_label"] = ngettext("product", "products", product_count)
         return context_data
 
     def get_extra_add_urls(self):
@@ -382,7 +360,8 @@ class ProductListVersionsView(
         context = super().get_context_data(**kwargs)
         name = self.request.GET.get("name")
         offset = self.request.GET.get("offset", "1")
-        if not name or not offset.isdecimal() or int(offset) < 1:
+        # The length bound keeps the value within the PostgreSQL OFFSET range.
+        if not name or not offset.isdecimal() or len(offset) > 9 or int(offset) < 1:
             raise Http404
 
         offset = int(offset)

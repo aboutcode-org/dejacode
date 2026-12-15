@@ -6,7 +6,7 @@
   </th>
   <th scope="row"{% if is_version_row %} class="fw-normal"{% endif %}>
     {% if request.user.is_authenticated and product.request_count %}
-      <a href="{% inject_preserved_filters product_url %}#activity" class="r-link float-end"><span class="badge text-bg-request">R</span></a>
+      <a href="{% inject_preserved_filters product_url %}#activity" class="r-link float-end" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Request view"><span class="badge text-bg-request">R</span></a>
     {% endif %}
     {% if is_version_row %}
       <span class="text-body-secondary ps-2">
@@ -36,7 +36,7 @@
         <a class="text-body-tertiary text-decoration-none" href="{% inject_preserved_filters product_url %}" aria-label="No version">&ndash;</a>
       {% endif %}
       {% if not is_version_row and other_version_count > 0 %}
-        <button class="btn btn-sm rounded-pill py-0 px-2 fw-medium text-nowrap product-versions-toggle" type="button" aria-expanded="false" data-uuid="{{ product.uuid }}" hx-get="{% url 'product_portfolio:product_list_versions' %}?{% if filter_query %}{{ filter_query }}&amp;{% endif %}name={{ product.name|urlencode }}&amp;parent={{ product.uuid }}" hx-target="closest tr" hx-swap="afterend" hx-trigger="click once">
+        <button class="btn btn-sm rounded-pill py-0 px-2 fw-medium text-nowrap product-versions-toggle" type="button" aria-expanded="false" data-uuid="{{ product.uuid }}" hx-get="{% url 'product_portfolio:product_list_versions' %}?{% with filter_query=filter.get_query_no_sort %}{% if filter_query %}{{ filter_query }}&amp;{% endif %}{% endwith %}name={{ product.name|urlencode }}&amp;parent={{ product.uuid }}" hx-target="closest tr" hx-swap="afterend" hx-trigger="click once" hx-disabled-elt="this">
           +{{ other_version_count }} version{{ other_version_count|pluralize }}<i class="fas fa-chevron-down fa-xs ms-1" aria-hidden="true"></i>
         </button>
       {% endif %}
@@ -58,22 +58,23 @@
   </td>
   <td>
     <div class="d-flex flex-wrap gap-1">
-      {% if product.max_risk_score %}
+      {% if product.max_weighted_risk_score %}
         <a class="text-decoration-none" href="{% inject_preserved_filters product_url %}#vulnerabilities" data-bs-toggle="tooltip" title="Highest vulnerability risk score">
-          {% include 'vulnerabilities/includes/risk_score_badge.html' with risk_score=product.max_risk_score icon="fas fa-bug" only %}
+          {% include 'vulnerabilities/includes/risk_score_badge.html' with risk_score=product.max_weighted_risk_score icon="fas fa-bug" only %}
         </a>
       {% elif product.has_vulnerable_packages %}
-        <a class="badge bg-secondary-subtle text-secondary-emphasis text-decoration-none" href="{% inject_preserved_filters product_url %}#vulnerabilities" data-bs-toggle="tooltip" title="Vulnerable packages, risk score not available">
+        {# A weighted risk score of 0.0, from a purpose with no exposure #}
+        <a class="badge bg-secondary-subtle text-secondary-emphasis text-decoration-none" href="{% inject_preserved_filters product_url %}#vulnerabilities" data-bs-toggle="tooltip" title="Vulnerable packages">
           <i class="fas fa-bug" aria-hidden="true"></i>
         </a>
       {% endif %}
       {% if product.license_error_count %}
-        <a class="badge bg-danger-subtle text-danger-emphasis text-decoration-none" href="{{ product_url }}?licenses-usage_policy__compliance_alert=error#licenses" data-bs-toggle="tooltip" title="{{ product.license_error_count }} license{{ product.license_error_count|pluralize }} with a compliance error">
+        <a class="badge bg-danger-subtle text-danger-emphasis text-decoration-none" href="{{ product_url }}#compliance" data-bs-toggle="tooltip" title="{{ product.license_error_count }} license{{ product.license_error_count|pluralize }} with a compliance error">
           <i class="fas fa-scale-balanced" aria-hidden="true"></i> {{ product.license_error_count }}
         </a>
       {% endif %}
       {% if product.license_warning_count %}
-        <a class="badge bg-warning-subtle text-warning-emphasis text-decoration-none" href="{{ product_url }}?licenses-usage_policy__compliance_alert=warning#licenses" data-bs-toggle="tooltip" title="{{ product.license_warning_count }} license{{ product.license_warning_count|pluralize }} with a compliance warning">
+        <a class="badge bg-warning-subtle text-warning-emphasis text-decoration-none" href="{{ product_url }}#compliance" data-bs-toggle="tooltip" title="{{ product.license_warning_count }} license{{ product.license_warning_count|pluralize }} with a compliance warning">
           <i class="fas fa-scale-balanced" aria-hidden="true"></i> {{ product.license_warning_count }}
         </a>
       {% endif %}
@@ -94,6 +95,8 @@
       0
     {% endif %}
   </td>
-  <td class="text-nowrap" title="{{ product.last_modified_date }}">{{ product.last_modified_date|naturaltime_short }}</td>
+  {% with modified_date=product.last_modified|default:product.last_modified_date %}
+    <td class="text-nowrap" title="{{ modified_date }}">{{ modified_date|naturaltime_short }}</td>
+  {% endwith %}
 </tr>
 {% endwith %}
