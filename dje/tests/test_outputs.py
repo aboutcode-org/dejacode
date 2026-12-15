@@ -206,6 +206,12 @@ class OutputsTestCase(TestCase):
         bom = outputs.get_cyclonedx_bom(instance=package_a, user=self.super_user)
         self.assertEqual(0, len(bom.dependencies))
 
+        bom = outputs.get_cyclonedx_bom(
+            instance=product, user=self.super_user, include_components=False
+        )
+        self.assertEqual(0, len(bom.components))
+        self.assertEqual(0, len(bom.dependencies))
+
     def test_outputs_get_cyclonedx_bom_include_vex(self):
         package_in_product = make_package(self.dataspace, package_url="pkg:type/name")
         product_package1 = make_product_package(self.product1, package_in_product)

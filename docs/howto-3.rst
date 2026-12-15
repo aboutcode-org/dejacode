@@ -7,8 +7,8 @@ You can obtain both **CycloneDX and SPDX Software Bill of Materials (SBOM)** doc
 either through the web user interface (UI) or via the REST API endpoints.
 
 The CycloneDX SBOM includes the dependency graph from the product :guilabel:`Dependencies`
-tab: each package lists the packages it depends on, and the product lists its direct
-dependencies.
+tab: each package lists the packages it depends on, and the product lists its own
+dependencies plus the packages no other package of the product depends on.
 
 Web User Interface
 ------------------
