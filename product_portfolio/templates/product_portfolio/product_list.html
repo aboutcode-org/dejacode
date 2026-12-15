@@ -28,8 +28,27 @@
             }
         }
 
-        document.querySelectorAll('tbody input[type="checkbox"]').forEach(function (checkbox) {
-            checkbox.addEventListener('click', handleCompareButtonDisplay);
+        // Delegated, to include the version rows loaded on expand
+        document.querySelector('#object-list-table')?.addEventListener('change', function (event) {
+            if (event.target.matches('input[type="checkbox"]')) {
+                handleCompareButtonDisplay();
+            }
+        });
+
+        document.querySelectorAll('.product-versions-toggle').forEach(function (button) {
+            button.addEventListener('click', function () {
+                const isExpanded = button.getAttribute('aria-expanded') === 'true';
+                button.setAttribute('aria-expanded', String(!isExpanded));
+                button.classList.toggle('active', !isExpanded);
+                const icon = button.querySelector('i');
+                icon.classList.toggle('fa-chevron-down', isExpanded);
+                icon.classList.toggle('fa-chevron-up', !isExpanded);
+                button.closest('tr').classList.toggle('product-expanded', !isExpanded);
+                const selector = `tr[data-parent-uuid="${CSS.escape(button.dataset.uuid)}"]`;
+                document.querySelectorAll(selector).forEach(function (row) {
+                    row.hidden = isExpanded;
+                });
+            });
         });
 
         document.querySelectorAll('.select-all').forEach(function (selectAll) {
@@ -47,7 +66,8 @@
                 let right = checked[1];
 
                 // Swap variables to display oldest on the left
-                if (String(left.dataset.version) > String(right.dataset.version)) {
+                const versionCollator = new Intl.Collator(undefined, {numeric: true});
+                if (versionCollator.compare(left.dataset.version, right.dataset.version) > 0) {
                     [left, right] = [right, left];
                 }
 

@@ -172,8 +172,8 @@ following setting::
 
     DEJACODE_PAGINATE_BY=product=20,package=100,license=100,report=50,request=50,scan=50
 
-On the product list, unless sorted or searched, the ``product`` value is a number of
-product names: all the versions of a product are displayed on the same page.
+On the product list, the ``product`` value is a number of products: each row is a
+product name, and its other versions are displayed on expand.
 
 DEJACODE_LOG_LEVEL
 ^^^^^^^^^^^^^^^^^^

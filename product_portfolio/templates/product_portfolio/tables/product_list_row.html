@@ -1,0 +1,78 @@
+{% load inject_preserved_filters naturaltime_short from dje_tags %}
+{% with other_version_count=product.matching_version_count|add:"-1" %}
+<tr{% if is_version_row %} class="product-version-row" data-parent-uuid="{{ parent_uuid }}"{% endif %}>
+  <th scope="row">
+    <input name="checkbox-for-selection" value="{{ product.uuid }}" data-version="{{ product.version }}" type="checkbox" aria-label="Select row">
+  </th>
+  <th scope="row"{% if is_version_row %} class="fw-normal"{% endif %}>
+    <ul class="list-inline float-end mb-0 list-inline-margin-sm">
+      {% if product.is_locked %}
+        <li class="list-inline-item text-secondary">
+          <i class="fas fa-lock" data-bs-toggle="tooltip" title="Inventory is locked"></i>
+        </li>
+      {% endif %}
+      {% if request.user.is_authenticated and product.request_count %}
+        <li class="list-inline-item">
+          <a href="{% inject_preserved_filters product.get_absolute_url %}#activity" class="r-link"><span class="badge text-bg-request">R</span></a>
+        </li>
+      {% endif %}
+      {% if product.has_vulnerable_packages %}
+        <li class="list-inline-item">
+          {% include 'component_catalog/includes/vulnerability_icon_link.html' with url=product.get_absolute_url only %}
+        </li>
+      {% endif %}
+    </ul>
+    {% if is_version_row %}
+      <span class="text-body-secondary ps-2">
+        <i class="fas fa-turn-up fa-rotate-90 fa-xs me-2" aria-hidden="true"></i>{{ product.name }}
+      </span>
+    {% else %}
+      <strong>
+        <a href="{% inject_preserved_filters product.get_absolute_url %}">{{ product.name }}</a>
+      </strong>
+    {% endif %}
+  </th>
+  <td>
+    <span class="d-inline-flex flex-wrap align-items-center gap-2">
+      {% if product.version %}
+        <a href="{% inject_preserved_filters product.get_absolute_url %}">{{ product.version }}</a>
+      {% else %}
+        <a class="text-body-tertiary text-decoration-none" href="{% inject_preserved_filters product.get_absolute_url %}" aria-label="No version">&ndash;</a>
+      {% endif %}
+      {% if not is_version_row and other_version_count > 0 %}
+        <button class="btn btn-sm btn-outline-secondary rounded-pill py-0 px-2 text-nowrap product-versions-toggle" type="button" aria-expanded="false" data-uuid="{{ product.uuid }}" hx-get="{% url 'product_portfolio:product_list_versions' %}?{% if filter_query %}{{ filter_query }}&amp;{% endif %}name={{ product.name|urlencode }}&amp;parent={{ product.uuid }}" hx-target="closest tr" hx-swap="afterend" hx-trigger="click once">
+          +{{ other_version_count }} version{{ other_version_count|pluralize }}<i class="fas fa-chevron-down fa-xs ms-1" aria-hidden="true"></i>
+        </button>
+      {% endif %}
+    </span>
+  </td>
+  <td>
+    {% if dataspace.show_usage_policy_in_user_views %}
+      {{ product.get_license_expression_linked_with_policy|default_if_none:"" }}
+    {% else %}
+      {{ product.license_expression_linked|default_if_none:"" }}
+    {% endif %}
+  </td>
+  <td>
+    {% if product.owner %}
+      <a href="{% inject_preserved_filters product.get_absolute_url %}#owner">{{ product.owner }}</a>
+    {% endif %}
+  </td>
+  <td>{{ product.configuration_status|default_if_none:'' }}</td>
+  <td>
+    {% if product.productinventoryitem_count %}
+      <a href="{% inject_preserved_filters product.get_absolute_url %}#inventory">{{ product.productinventoryitem_count }}</a>
+    {% else %}
+      0
+    {% endif %}
+  </td>
+  <td>
+    <ul class="fa-ul ms-4 mb-0">
+    {% for keyword in product.keywords %}
+        <li><span class="fa-li"><i class="fas fa-angle-right"></i></span>{{ keyword }}</li>
+    {% endfor %}
+    </ul>
+  </td>
+  <td class="text-nowrap" title="{{ product.last_modified_date }}">{{ product.last_modified_date|naturaltime_short }}</td>
+</tr>
+{% endwith %}

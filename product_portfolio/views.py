@@ -28,6 +28,7 @@ from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count
 from django.db.models import F
+from django.db.models import Max
 from django.db.models import OuterRef
 from django.db.models import Prefetch
 from django.db.models import Q
@@ -121,6 +122,7 @@ from product_portfolio.filters import CodebaseResourceFilterSet
 from product_portfolio.filters import DependencyFilterSet
 from product_portfolio.filters import ProductComponentFilterSet
 from product_portfolio.filters import ProductFilterSet
+from product_portfolio.filters import ProductListFilterSet
 from product_portfolio.filters import ProductPackageFilterSet
 from product_portfolio.forms import AttributionConfigurationForm
 from product_portfolio.forms import BaseProductRelationshipInlineFormSet
@@ -202,82 +204,104 @@ class BaseProductViewMixin:
         )
 
 
+def with_product_list_row_data(queryset):
+    """Add the data displayed in a row of the product list."""
+    return (
+        queryset.select_related(
+            "owner",
+            "configuration_status",
+        )
+        .prefetch_related(
+            "licenses__usage_policy",
+        )
+        .annotate(
+            productinventoryitem_count=Count("productinventoryitem", distinct=True),
+        )
+    )
+
+
 class ProductListView(
     LoginRequiredMixin,
     DataspacedFilterView,
 ):
     model = Product
-    filterset_class = ProductFilterSet
+    filterset_class = ProductListFilterSet
     template_name = "product_portfolio/product_list.html"
     template_list_table = "product_portfolio/tables/product_list_table.html"
     put_results_in_session = False
-    group_name_version = True
     table_headers = (
         Header("name", "Product name", filter="is_vulnerable"),
         Header("version", "Version"),
         Header("license_expression", "License", filter="licenses"),
-        Header("primary_language", "Language", filter="primary_language"),
         Header("owner", "Owner"),
         Header("configuration_status", "Status", filter="configuration_status"),
         Header("productinventoryitem_count", "Inventory", help_text="Inventory count"),
         Header("keywords", "Keywords", filter="keywords"),
+        Header("last_modified_date", "Modified"),
     )
+    product_ordering = {
+        "name": ["name"],
+        "-name": ["-name"],
+        "last_modified_date": ["last_modified", "name"],
+        "-last_modified_date": ["-last_modified", "name"],
+    }
 
     def get_queryset(self):
-        return (
-            self.model.objects.get_queryset(
-                user=self.request.user,
-                perms="view_product",
-            )
-            .only(
-                "uuid",
-                "name",
-                "version",
-                "license_expression",
-                "owner",
-                "primary_language",
-                "keywords",
-                "configuration_status",
-                "request_count",
-                "dataspace",
-            )
-            .select_related(
-                "owner",
-                "configuration_status",
-            )
-            .prefetch_related(
-                "licenses__usage_policy",
-            )
-            .annotate(
-                productinventoryitem_count=Count("productinventoryitem", distinct=True),
-            )
-            .with_has_vulnerable_packages()
-            .order_by(
-                "name",
-                "version",
-            )
-        )
+        return self.model.objects.get_queryset(
+            user=self.request.user,
+            perms="view_product",
+        ).with_has_vulnerable_packages()
 
-    def is_paginated_by_name(self):
-        """Search and sort have their own ordering, which name pagination would discard."""
-        return not self.request.GET.get("sort") and not self.request.GET.get("q")
+    def get_product_ordering(self):
+        sort = self.filterset.is_bound and self.filterset.form.cleaned_data.get("sort")
+        return self.product_ordering[sort[0] if sort else "name"]
 
     def paginate_queryset(self, queryset, page_size):
-        """Paginate on product names, so all the versions of a product are on the same page."""
-        if not self.is_paginated_by_name():
-            return super().paginate_queryset(queryset, page_size)
-
-        product_names = queryset.order_by("name").values_list("name", flat=True).distinct()
-        paginator, page, page_names, is_paginated = super().paginate_queryset(
-            product_names, page_size
+        """Paginate on product names: one row per product, showing its latest matching version."""
+        products = (
+            queryset.order_by()
+            .values("name")
+            .annotate(
+                matching_version_count=Count("id", distinct=True),
+                last_modified=Max("last_modified_date"),
+            )
+            .order_by(*self.get_product_ordering())
         )
-        page_products = queryset.filter(name__in=list(page_names))
-        return paginator, page, page_products, is_paginated
+        paginator, page, page_products, is_paginated = super().paginate_queryset(
+            products, page_size
+        )
+
+        names = [product["name"] for product in page_products]
+        latest_versions = (
+            queryset.filter(name__in=names)
+            .order_by("name", "-version_sort_key")
+            .distinct("name")
+            .values("id")
+        )
+        latest_products = with_product_list_row_data(
+            self.get_queryset().filter(id__in=latest_versions)
+        )
+        latest_product_by_name = {product.name: product for product in latest_products}
+
+        rows = []
+        for product in page_products:
+            latest_product = latest_product_by_name[product["name"]]
+            latest_product.matching_version_count = product["matching_version_count"]
+            rows.append(latest_product)
+
+        return paginator, page, rows, is_paginated
 
     def get_context_data(self, **kwargs):
         context_data = super().get_context_data(**kwargs)
-        if self.is_paginated_by_name():
-            context_data["results_label"] = "product names"
+        filter_query = self.request.GET.copy()
+        for parameter in ("page", "sort"):
+            filter_query.pop(parameter, None)
+        context_data.update(
+            {
+                "results_label": "products",
+                "filter_query": filter_query.urlencode(),
+            }
+        )
         return context_data
 
     def get_extra_add_urls(self):
@@ -307,6 +331,54 @@ class ProductListView(
             )
 
         return extra_add_urls
+
+
+class ProductListVersionsView(
+    LoginRequiredMixin,
+    TemplateView,
+):
+    """HTMX partial: the other matching versions of a product in the product list."""
+
+    template_name = "product_portfolio/tables/product_list_versions.html"
+    limit = 20
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        name = self.request.GET.get("name")
+        offset = self.request.GET.get("offset", "1")
+        if not name or not offset.isdecimal() or int(offset) < 1:
+            raise Http404
+
+        offset = int(offset)
+        product_qs = Product.objects.get_queryset(
+            user=self.request.user,
+            perms="view_product",
+        ).with_has_vulnerable_packages()
+        filterset = ProductListFilterSet(
+            self.request.GET,
+            queryset=product_qs.filter(name=name),
+            dataspace=self.request.user.dataspace,
+        )
+        matching_versions = product_qs.filter(id__in=filterset.qs.values("id"))
+        products = with_product_list_row_data(matching_versions).order_by(
+            "-version_sort_key", "id"
+        )[offset : offset + self.limit]
+
+        next_offset = offset + self.limit
+        remaining_count = max(matching_versions.count() - next_offset, 0)
+        load_more_query = self.request.GET.copy()
+        load_more_query["offset"] = next_offset
+        context.update(
+            {
+                "products": products,
+                "dataspace": self.request.user.dataspace,
+                "parent_uuid": self.request.GET.get("parent"),
+                "remaining_count": remaining_count,
+                "next_count": min(remaining_count, self.limit),
+                "load_more_query": load_more_query.urlencode(),
+            }
+        )
+        return context
 
 
 class ProductDetailsView(

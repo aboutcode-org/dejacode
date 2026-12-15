@@ -689,6 +689,10 @@ tr.active td.version_grouping {
   border-right: 0.125rem solid #ffc107;
   border-top: none;
 }
+.products-table tr.product-expanded > :first-child,
+.products-table tr.product-version-row > :first-child {
+  border-left: 0.25rem solid var(--bs-primary);
+}
 tr.extra-details {
   display: none;
   font-size: 95%;

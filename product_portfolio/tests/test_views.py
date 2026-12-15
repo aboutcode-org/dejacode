@@ -63,6 +63,7 @@ from product_portfolio.tests import make_product_dependency
 from product_portfolio.tests import make_product_package
 from product_portfolio.tests import make_product_status
 from product_portfolio.views import ManageComponentGridView
+from product_portfolio.views import ProductListVersionsView
 from product_portfolio.views import ProductTabInventoryView
 from vulnerabilities.models import VulnerabilityAnalysis
 from vulnerabilities.tests import make_vulnerability
@@ -1691,42 +1692,105 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         product1 = response.context_data["object_list"][0]
         self.assertEqual(2, product1.productinventoryitem_count)
 
-    @override_settings(DEJACODE_PAGINATE_BY={"product": 2})
-    def test_product_portfolio_list_view_paginate_by_name(self):
-        self.client.login(username="nexb_user", password="secret")
-        url = resolve_url("product_portfolio:product_list")
+    def make_product3_versions(self):
         for version in ["1.35.15", "1.37.0", "13.3.3-build180"]:
             make_product(self.dataspace, name="Product3", version=version, primary_language="C")
         make_product(self.dataspace, name="Product3", version="1.0")
         make_product(self.alternate_dataspace, name="Product3", version="2.0")
 
+    @override_settings(DEJACODE_PAGINATE_BY={"product": 2})
+    def test_product_portfolio_list_view_one_row_per_product(self):
+        self.client.login(username="nexb_user", password="secret")
+        url = resolve_url("product_portfolio:product_list")
+        self.make_product3_versions()
+
         response = self.client.get(url)
-        self.assertContains(response, "3 product names")
-        self.assertEqual(
-            [[self.product1], [self.product2]], response.context_data["name_version_groups"]
-        )
+        self.assertContains(response, "3 products")
+        self.assertEqual([self.product1, self.product2], response.context_data["object_list"])
 
         response = self.client.get(url, {"page": 2})
-        versions = [
-            [product.version for product in group]
-            for group in response.context_data["name_version_groups"]
-        ]
-        self.assertEqual([["13.3.3-build180", "1.37.0", "1.35.15", "1.0"]], versions)
+        product3 = response.context_data["object_list"][0]
+        self.assertEqual("13.3.3-build180", product3.version)
+        self.assertEqual(4, product3.matching_version_count)
+        self.assertContains(response, "+3 versions")
 
         response = self.client.get(url, {"primary_language": "C"})
-        self.assertContains(response, "1 product names")
-        versions = [
-            [product.version for product in group]
-            for group in response.context_data["name_version_groups"]
-        ]
-        self.assertEqual([["13.3.3-build180", "1.37.0", "1.35.15"]], versions)
+        self.assertContains(response, "1 products")
+        self.assertContains(response, "+2 versions")
 
-        response = self.client.get(url, {"sort": "name"})
-        self.assertContains(response, "6 results")
-        self.assertEqual(2, len(response.context_data["object_list"]))
+        response = self.client.get(url, {"q": "1.0"})
+        product3 = response.context_data["object_list"][-1]
+        self.assertEqual("1.0", product3.version)
+        self.assertNotContains(response, 'hx-get="/products/versions/')
 
-        response = self.client.get(url, {"q": "Product3"})
-        self.assertContains(response, "4 results")
+    def test_product_portfolio_list_view_sort_products(self):
+        self.client.login(username="nexb_user", password="secret")
+        url = resolve_url("product_portfolio:product_list")
+        Product.unsecured_objects.filter(pk=self.product1.pk).update(
+            last_modified_date="2020-01-01T00:00:00Z"
+        )
+
+        response = self.client.get(url, {"sort": "-name"})
+        self.assertEqual([self.product2, self.product1], response.context_data["object_list"])
+
+        response = self.client.get(url, {"sort": "last_modified_date"})
+        self.assertEqual([self.product1, self.product2], response.context_data["object_list"])
+
+        response = self.client.get(url, {"sort": "-last_modified_date"})
+        self.assertEqual([self.product2, self.product1], response.context_data["object_list"])
+
+    def test_product_portfolio_list_view_versions_toggle_url_encoding(self):
+        self.client.login(username="nexb_user", password="secret")
+        url = resolve_url("product_portfolio:product_list")
+        make_product(self.dataspace, name="A&B<script>", version="1.0")
+        make_product(self.dataspace, name="A&B<script>", version="2.0")
+
+        response = self.client.get(url, {"q": "A&B<script>"})
+        self.assertContains(response, "q=A%26B%3Cscript%3E&amp;name=A%26B%3Cscript%3E&amp;parent=")
+        self.assertNotContains(response, "A&B<script>")
+
+    def test_product_portfolio_list_versions_view(self):
+        self.client.login(username="nexb_user", password="secret")
+        url = resolve_url("product_portfolio:product_list_versions")
+        self.make_product3_versions()
+
+        response = self.client.get(url, {"name": "Product3"})
+        versions = [product.version for product in response.context_data["products"]]
+        self.assertEqual(["1.37.0", "1.35.15", "1.0"], versions)
+        self.assertEqual(0, response.context_data["remaining_count"])
+
+        response = self.client.get(url, {"name": "Product3", "primary_language": "C"})
+        versions = [product.version for product in response.context_data["products"]]
+        self.assertEqual(["1.37.0", "1.35.15"], versions)
+
+        with mock.patch.object(ProductListVersionsView, "limit", 2):
+            response = self.client.get(url, {"name": "Product3"})
+            versions = [product.version for product in response.context_data["products"]]
+            self.assertEqual(["1.37.0", "1.35.15"], versions)
+            self.assertContains(response, "Show 1 more version (1 remaining)")
+            self.assertContains(response, "offset=3")
+
+            response = self.client.get(url, {"name": "Product3", "offset": 3})
+            versions = [product.version for product in response.context_data["products"]]
+            self.assertEqual(["1.0"], versions)
+
+        self.assertEqual(404, self.client.get(url).status_code)
+        self.assertEqual(404, self.client.get(url, {"name": "Product3", "offset": "x"}).status_code)
+        self.assertEqual(404, self.client.get(url, {"name": "Product3", "offset": 0}).status_code)
+
+    def test_product_portfolio_list_versions_view_secured(self):
+        url = resolve_url("product_portfolio:product_list_versions")
+        self.make_product3_versions()
+        make_product(self.alternate_dataspace, name="Product3", version="1.0")
+
+        self.client.login(username="alternate_user", password="secret")
+        response = self.client.get(url, {"name": "Product3"})
+        versions = [product.version for product in response.context_data["products"]]
+        self.assertEqual(["1.0"], versions)
+
+        self.client.login(username="basic_user", password="secret")
+        response = self.client.get(url, {"name": "Product3"})
+        self.assertEqual([], list(response.context_data["products"]))
 
     def test_product_portfolio_product_tree_comparison_view_proper(self):
         self.client.login(username="nexb_user", password="secret")

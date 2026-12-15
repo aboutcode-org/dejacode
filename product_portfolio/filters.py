@@ -210,6 +210,22 @@ class ProductFilterSet(DataspacedFilterSet):
         return queryset.filter(condition if value else ~condition)
 
 
+class ProductListFilterSet(ProductFilterSet):
+    """Product list: the sort applies to the products grouped by name, not to versions."""
+
+    sort = DefaultOrderingFilter(
+        label=_("Sort"),
+        fields=[
+            "name",
+            "last_modified_date",
+        ],
+        field_labels={
+            "last_modified_date": "Modified",
+        },
+        empty_label="Default",
+    )
+
+
 class BaseProductRelationFilterSet(DataspacedFilterSet):
     dropdown_fields = [
         "is_modified",
