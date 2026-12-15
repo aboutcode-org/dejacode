@@ -1774,7 +1774,10 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         self.product1.update(configuration_status=status)
 
         response = self.client.get(url)
-        expected = '<span class="badge text-bg-light border fw-normal text-nowrap">Released</span>'
+        expected = (
+            '<span class="badge bg-body-tertiary text-body-emphasis border fw-normal text-nowrap">'
+            "Released</span>"
+        )
         self.assertContains(response, expected, html=True)
         self.assertNotContains(response, "Inventory is locked")
 
@@ -1783,7 +1786,7 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         response = self.client.get(url)
         self.assertContains(response, 'title="Inventory is locked"')
         expected = (
-            '<span class="badge text-bg-light border fw-normal text-nowrap"'
+            '<span class="badge bg-body-tertiary text-body-emphasis border fw-normal text-nowrap"'
             ' data-bs-toggle="tooltip" title="Inventory is locked">'
             '<i class="fas fa-lock fa-xs text-body-secondary d-inline me-1" aria-hidden="true">'
             "</i>Released"
