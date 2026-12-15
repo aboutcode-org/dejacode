@@ -8,6 +8,7 @@
 
 import json
 import re
+from collections import defaultdict
 from datetime import UTC
 from datetime import datetime
 
@@ -18,6 +19,7 @@ from django.utils import timezone
 import msgspec
 from cyclonedx import output as cyclonedx_output
 from cyclonedx.model import bom as cyclonedx_bom
+from cyclonedx.model.dependency import Dependency
 from cyclonedx.schema import SchemaVersion
 from cyclonedx.validation.json import JsonStrictValidator
 
@@ -119,6 +121,41 @@ def get_spdx_document(instance, user):
     return document
 
 
+def add_cyclonedx_components(bom, root_component, inventory_items, resolved_dependencies):
+    """Add the inventory items to the ``bom`` with the product dependency graph."""
+    dependency_ids = defaultdict(set)
+    for for_package_id, resolved_to_package_id in resolved_dependencies:
+        dependency_ids[for_package_id].add(resolved_to_package_id)
+    product_dependency_ids = dependency_ids.pop(None, set())
+
+    components = [
+        (getattr(inventory_item, "package_id", None), inventory_item.as_cyclonedx())
+        for inventory_item in inventory_items
+    ]
+    package_bom_refs = {
+        package_id: component.bom_ref for package_id, component in components if package_id
+    }
+    resolved_package_ids = set().union(
+        *(ids for package_id, ids in dependency_ids.items() if package_id in package_bom_refs)
+    )
+
+    root_dependencies = []
+    for package_id, component in components:
+        bom.components.add(component)
+        is_direct = package_id in product_dependency_ids or package_id not in resolved_package_ids
+        if is_direct:
+            root_dependencies.append(Dependency(ref=component.bom_ref))
+
+        dependencies = [
+            Dependency(ref=package_bom_refs[resolved_to_package_id])
+            for resolved_to_package_id in dependency_ids.get(package_id, ())
+            if resolved_to_package_id in package_bom_refs
+        ]
+        bom.dependencies.add(Dependency(ref=component.bom_ref, dependencies=dependencies))
+
+    bom.dependencies.add(Dependency(ref=root_component.bom_ref, dependencies=root_dependencies))
+
+
 def get_cyclonedx_bom(instance, user, include_components=True, include_vex=False):
     """
     https://cyclonedx.org/use-cases/#dependency-graph
@@ -143,16 +180,13 @@ def get_cyclonedx_bom(instance, user, include_components=True, include_vex=False
         ],
     )
 
-    cyclonedx_components = []
-    if hasattr(instance, "get_cyclonedx_components"):
-        cyclonedx_components = [
-            component.as_cyclonedx() for component in instance.get_cyclonedx_components()
-        ]
+    inventory_items = []
+    if include_components and hasattr(instance, "get_cyclonedx_components"):
+        inventory_items = instance.get_cyclonedx_components()
 
-    if include_components:
-        for component in cyclonedx_components:
-            bom.components.add(component)
-            bom.register_dependency(root_component, [component])
+    if inventory_items:
+        resolved_dependencies = instance.get_resolved_dependencies()
+        add_cyclonedx_components(bom, root_component, inventory_items, resolved_dependencies)
 
     if include_vex:
         vulnerability_qs = instance.get_vulnerability_qs(prefetch_related_packages=True)

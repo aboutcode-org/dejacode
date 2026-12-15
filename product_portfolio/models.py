@@ -615,6 +615,11 @@ class Product(
             *list(self.productpackages.all().order_by("id")),
         ]
 
+    def get_resolved_dependencies(self):
+        """Return the (for_package_id, resolved_to_package_id) pairs of this product."""
+        dependencies = self.dependencies.filter(resolved_to_package__isnull=False).order_by()
+        return dependencies.values_list("for_package_id", "resolved_to_package_id")
+
     def get_relationship_model(self, obj):
         """Return the relationship model class for a given object."""
         relationship_models = {
