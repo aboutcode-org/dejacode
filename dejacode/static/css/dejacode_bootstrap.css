@@ -697,10 +697,8 @@ tr.active td.version_grouping {
 .product-versions-toggle {
   --bs-btn-color: var(--bs-djc-blue-bg);
   --bs-btn-bg: color-mix(in srgb, var(--bs-djc-blue-bg) 12%, transparent);
-  --bs-btn-border-color: transparent;
   --bs-btn-hover-color: var(--bs-djc-blue-bg);
   --bs-btn-hover-bg: color-mix(in srgb, var(--bs-djc-blue-bg) 22%, transparent);
-  --bs-btn-hover-border-color: transparent;
   --bs-btn-active-color: #fff;
   --bs-btn-active-bg: var(--bs-djc-blue-bg);
   --bs-btn-active-border-color: var(--bs-djc-blue-bg);

@@ -51,7 +51,7 @@
   </td>
   <td>
     {% if product.configuration_status %}
-      <span class="badge d-inline-flex align-items-center gap-1 bg-body-tertiary text-body-emphasis border fw-normal text-nowrap"{% if product.is_locked %} data-bs-toggle="tooltip" title="Inventory is locked"{% endif %}>
+      <span class="badge d-inline-flex align-items-center gap-1 bg-body-tertiary text-body-emphasis border fw-normal"{% if product.is_locked %} data-bs-toggle="tooltip" title="Inventory is locked"{% endif %}>
         {% if product.is_locked %}<i class="fas fa-lock fa-xs text-body-secondary h-auto w-auto" aria-hidden="true"></i>{% endif %}{{ product.configuration_status }}
       </span>
     {% endif %}
