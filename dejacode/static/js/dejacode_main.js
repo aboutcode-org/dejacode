@@ -12,7 +12,7 @@ function setupTooltips() {
   // Enables all tooltips
   const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]');
   const tooltips = Array.from(tooltipTriggerList).map(element => {
-    return new bootstrap.Tooltip(element, {
+    return bootstrap.Tooltip.getOrCreateInstance(element, {
       container: 'body'
     });
   });
@@ -98,14 +98,24 @@ function setupBackToTop() {
 }
 
 function setupHTMX() {
+  // Triggered on each inserted element, including the ones swapped next to the target
+  document.body.addEventListener('htmx:load', function(evt) {
+    const loadedElement = evt.detail.elt;
+    const tooltipElements = Array.from(loadedElement.querySelectorAll('[data-bs-toggle="tooltip"]'));
+    if (loadedElement.matches('[data-bs-toggle="tooltip"]')) {
+      tooltipElements.push(loadedElement);
+    }
+    // `getOrCreateInstance` as the initial page content is also loaded through this event
+    tooltipElements.forEach(element => {
+      bootstrap.Tooltip.getOrCreateInstance(element, { container: 'body' });
+    });
+  });
+
   // Triggered after new content has been swapped in
   document.body.addEventListener('htmx:afterSwap', function(evt) {
     const loadedContent = evt.detail.elt;
 
-    // Enables all tooltip and popover of the inserted HTML
-    Array.from(loadedContent.querySelectorAll('[data-bs-toggle="tooltip"]')).forEach(element => {
-      new bootstrap.Tooltip(element, { container: 'body' });
-    });
+    // Enables all popover of the inserted HTML
     Array.from(loadedContent.querySelectorAll('[data-bs-toggle="popover"]')).forEach(element => {
       new bootstrap.Popover(element, { container: 'body' });
     });
