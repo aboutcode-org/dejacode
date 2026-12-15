@@ -267,7 +267,10 @@ class ProductListView(
         Header(
             "health",
             "Health",
-            help_text="Highest vulnerability risk score, licenses with compliance alerts, policy rules triggered",
+            help_text=(
+                "Highest vulnerability risk score, licenses with compliance alerts, "
+                "policy rules triggered"
+            ),
         ),
         Header("productinventoryitem_count", "Inventory", help_text="Inventory count"),
         Header("last_modified_date", "Modified"),

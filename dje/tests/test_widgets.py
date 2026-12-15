@@ -10,6 +10,7 @@ from django.test import TestCase
 
 from dje.widgets import DropDownWidget
 from dje.widgets import LabeledBootstrapSelectMultipleWidget
+from dje.widgets import LabeledDropDownWidget
 
 
 class WidgetsTestCase(TestCase):
@@ -27,11 +28,21 @@ class WidgetsTestCase(TestCase):
 
         attrs = widget.get_context("status", [], {})["widget"]["attrs"]
         self.assertEqual("bootstrap-select-filter show-tick", attrs["class"])
-        self.assertEqual("Status: All", attrs["title"])
-        self.assertEqual("Status: {0} selected", attrs["data-count-selected-text"])
-        self.assertEqual("count>0", attrs["data-selected-text-format"])
+        self.assertEqual("Status", attrs["title"])
+        self.assertEqual("Status", attrs["data-filter-label"])
         self.assertEqual("btn btn-sm btn-outline-dark", attrs["data-style"])
 
         attrs = widget.get_context("status", ["1"], {})["widget"]["attrs"]
         self.assertEqual("bootstrap-select-filter show-tick", attrs["class"])
         self.assertEqual("btn btn-sm btn-outline-dark active", attrs["data-style"])
+
+    def test_widgets_labeled_dropdown_widget_render(self):
+        widget = LabeledDropDownWidget(label="Risk", choices=[("", "All"), ("high", "<b>High</b>")])
+        widget.data = {}
+
+        html = widget.render("risk", "", attrs={})
+        self.assertIn('aria-label="Risk filter">\n        Risk\n', html)
+        self.assertNotIn("opacity-75", html)
+
+        html = widget.render("risk", "high", attrs={})
+        self.assertIn('<span class="opacity-75">Risk:</span> &lt;b&gt;High&lt;/b&gt;', html)

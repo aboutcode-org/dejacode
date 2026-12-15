@@ -63,6 +63,7 @@ class FilterSetUtilsMixin:
 
     def get_filter_breadcrumb(self, field_name, data_field_name, value):
         return {
+            "field_name": field_name,
             "label": self.filters[field_name].label,
             "value": value,
             "remove_url": remove_field_from_query_dict(self.data, data_field_name, value),

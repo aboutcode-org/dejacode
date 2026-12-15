@@ -246,6 +246,15 @@ class ProductListFilterSet(ProductFilterSet):
             label=_("Vulnerabilities")
         )
 
+    def get_filters_breadcrumbs(self):
+        """Exclude the filters already displayed in the filter bar."""
+        filter_bar_fields = [*self.filter_bar_labels, "is_vulnerable"]
+        return [
+            breadcrumb
+            for breadcrumb in super().get_filters_breadcrumbs()
+            if breadcrumb["field_name"] not in filter_bar_fields
+        ]
+
 
 class BaseProductRelationFilterSet(DataspacedFilterSet):
     dropdown_fields = [

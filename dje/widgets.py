@@ -103,26 +103,28 @@ class DropDownRightWidget(DropDownWidget):
 
 
 class LabeledDropDownWidget(DropDownWidget):
-    """Render as a button displaying the filter label and the selected choice label."""
+    """Render as a button displaying the filter label, and the selected choice label if any."""
 
     dropdown_template = """
     <div class="dropdown">
       <button type="button" class="btn btn-sm btn-outline-dark dropdown-toggle {active}"
               data-bs-toggle="dropdown" aria-expanded="false" aria-label="{label} filter">
-        <span class="opacity-75">{label}:</span> {link_content}
+        {link_content}
       </button>
       {menu}
     </div>
     """
 
     def get_selected_label(self, value):
-        if not value:
-            return _("All")
         choice_labels = {str(choice_value): label for choice_value, label in self.choices}
         return choice_labels.get(str(value), value)
 
     def render(self, name, value, attrs=None, renderer=None, choices=()):
-        self.link_content = escape(self.get_selected_label(value))
+        self.link_content = escape(self.label)
+        if value:
+            self.link_content = format_html(
+                '<span class="opacity-75">{}:</span> {}', self.label, self.get_selected_label(value)
+            )
         return super().render(name, value, attrs, renderer, choices)
 
 
@@ -206,7 +208,7 @@ class BootstrapSelectMultipleWidget(BootstrapSelectMixin, widgets.SelectMultiple
 
 
 class LabeledBootstrapSelectMultipleWidget(BootstrapSelectMultipleWidget):
-    """Render as a button displaying the filter label and the selection count, for a filter bar."""
+    """Render as a button displaying the filter label, for a filter bar."""
 
     def __init__(self, label, **kwargs):
         self.label = label
@@ -221,12 +223,12 @@ class LabeledBootstrapSelectMultipleWidget(BootstrapSelectMultipleWidget):
             {
                 # The active state is set on the button through `data-style`.
                 "class": "bootstrap-select-filter show-tick",
-                "title": _("{label}: All").format(label=self.label),
+                "title": self.label,
+                # Read by the filter bar script to display the selection after the label.
+                "data-filter-label": self.label,
                 "data-style": style,
                 "data-width": "fit",
                 "data-dropdown-align-right": "false",
-                "data-selected-text-format": "count>0",
-                "data-count-selected-text": _("{label}: {{0}} selected").format(label=self.label),
             }
         )
         return context

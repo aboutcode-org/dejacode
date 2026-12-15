@@ -380,7 +380,8 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         url = product1.get_url("tab_vulnerabilities")
 
         response = self.client.get(url)
-        self.assertContains(response, '<span class="opacity-75">Risk:</span> All')
+        self.assertContains(response, 'aria-label="Risk filter">\n        Risk\n')
+        self.assertNotContains(response, '<span class="opacity-75">Risk:</span>')
         self.assertContains(
             response, "?vulnerabilities-weighted_risk_score=critical#vulnerabilities"
         )
@@ -1739,20 +1740,25 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         self.assertEqual(1, product1.license_warning_count)
         self.assertEqual(1, product1.policy_violation_count)
         self.assertContains(response, f'href="{product_url}#vulnerabilities"')
-        expected = '<span class="badge bg-warning-subtle text-warning-emphasis">Risk 7.5</span>'
+        expected = (
+            '<span class="badge bg-warning-subtle text-warning-emphasis">'
+            '<i class="fas fa-bug" aria-hidden="true"></i> 7.5</span>'
+        )
         self.assertContains(response, expected, html=True)
         self.assertContains(
             response,
             f'href="{product_url}?licenses-usage_policy__compliance_alert=error#licenses"'
-            ' title="1 license with a compliance error"',
+            ' data-bs-toggle="tooltip" title="1 license with a compliance error"',
         )
         self.assertContains(
             response,
             f'href="{product_url}?licenses-usage_policy__compliance_alert=warning#licenses"'
-            ' title="1 license with a compliance warning"',
+            ' data-bs-toggle="tooltip" title="1 license with a compliance warning"',
         )
         self.assertContains(
-            response, f'href="{product_url}#compliance" title="1 policy rule triggered"'
+            response,
+            f'href="{product_url}#compliance" data-bs-toggle="tooltip"'
+            ' title="1 policy rule triggered"',
         )
         self.assertContains(response, "</i> OK</span>", count=product_count - 1)
 
@@ -1761,6 +1767,40 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
             make_product(self.dataspace, name="Product3", version=version, primary_language="C")
         make_product(self.dataspace, name="Product3", version="1.0")
         make_product(self.alternate_dataspace, name="Product3", version="2.0")
+
+    def test_product_portfolio_list_view_locked_status(self):
+        self.client.login(username="nexb_user", password="secret")
+        url = resolve_url("product_portfolio:product_list")
+        status = ProductStatus.objects.create(label="Released", dataspace=self.dataspace)
+        self.product1.update(configuration_status=status)
+
+        response = self.client.get(url)
+        self.assertContains(
+            response, '<span class="badge text-bg-light border fw-normal">Released</span>'
+        )
+        self.assertNotContains(response, "Inventory is locked")
+
+        status.is_locked = True
+        status.save()
+        response = self.client.get(url)
+        self.assertContains(response, 'title="Inventory is locked"')
+        self.assertContains(response, '<i class="fas fa-lock" aria-hidden="true"></i> Released')
+
+    def test_product_portfolio_list_view_filter_breadcrumbs(self):
+        self.client.login(username="nexb_user", password="secret")
+        url = resolve_url("product_portfolio:product_list")
+        status = ProductStatus.objects.create(label="Released", dataspace=self.dataspace)
+
+        response = self.client.get(
+            url, {"configuration_status": status.label, "is_vulnerable": "yes"}
+        )
+        self.assertEqual([], response.context["filter"].get_filters_breadcrumbs())
+
+        response = self.client.get(
+            url, {"configuration_status": status.label, "affected_by": "CVE-1"}
+        )
+        breadcrumbs = response.context["filter"].get_filters_breadcrumbs()
+        self.assertEqual(["affected_by"], [breadcrumb["field_name"] for breadcrumb in breadcrumbs])
 
     @override_settings(DEJACODE_PAGINATE_BY={"product": 2})
     def test_product_portfolio_list_view_one_row_per_product(self):

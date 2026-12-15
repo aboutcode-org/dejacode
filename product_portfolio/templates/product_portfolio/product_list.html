@@ -11,7 +11,7 @@
 {% endblock %}
 
 {% block template_list_table %}
-  <div class="filter-bar d-flex flex-wrap align-items-center gap-2 px-3 py-2 mb-3 bg-body-tertiary border rounded-3">
+  <div class="filter-bar d-flex flex-wrap align-items-center gap-2 px-3 py-2 my-3 bg-body-tertiary border rounded-3">
     <span class="small fw-semibold text-uppercase text-body-secondary me-1">{% trans "Filters" %}</span>
     {{ filter.form.configuration_status }}
     {{ filter.form.licenses }}
@@ -48,6 +48,20 @@
             if (event.target.matches('input[type="checkbox"]')) {
                 handleCompareButtonDisplay();
             }
+        });
+
+        // Display the selection after a dimmed filter label, as the dropdown filters do
+        document.querySelectorAll('.filter-bar select.bootstrap-select-filter').forEach(function (select) {
+            const selectedLabels = Array.from(select.selectedOptions, (option) => option.textContent.trim());
+            if (!selectedLabels.length) {
+                return;
+            }
+            const label = document.createElement('span');
+            label.className = 'opacity-75';
+            label.textContent = `${select.dataset.filterLabel}:`;
+            const otherCount = selectedLabels.length - 1;
+            const selection = otherCount ? `${selectedLabels[0]} +${otherCount}` : selectedLabels[0];
+            select.parentElement.querySelector('.filter-option-inner-inner').replaceChildren(label, ` ${selection}`);
         });
 
         document.querySelectorAll('.product-versions-toggle').forEach(function (button) {

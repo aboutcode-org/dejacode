@@ -29,18 +29,18 @@
     {% endif %}
   </th>
   <td>
-    <span class="d-inline-flex flex-wrap align-items-center gap-2">
+    <div class="d-flex flex-wrap align-items-center gap-2">
       {% if product.version %}
         <a href="{% inject_preserved_filters product_url %}">{{ product.version }}</a>
       {% else %}
         <a class="text-body-tertiary text-decoration-none" href="{% inject_preserved_filters product_url %}" aria-label="No version">&ndash;</a>
       {% endif %}
       {% if not is_version_row and other_version_count > 0 %}
-        <button class="btn btn-sm btn-outline-secondary rounded-pill py-0 px-2 text-nowrap product-versions-toggle" type="button" aria-expanded="false" data-uuid="{{ product.uuid }}" hx-get="{% url 'product_portfolio:product_list_versions' %}?{% if filter_query %}{{ filter_query }}&amp;{% endif %}name={{ product.name|urlencode }}&amp;parent={{ product.uuid }}" hx-target="closest tr" hx-swap="afterend" hx-trigger="click once">
+        <button class="btn btn-sm btn-outline-primary rounded-pill ms-auto py-0 px-2 text-nowrap product-versions-toggle" type="button" aria-expanded="false" data-uuid="{{ product.uuid }}" hx-get="{% url 'product_portfolio:product_list_versions' %}?{% if filter_query %}{{ filter_query }}&amp;{% endif %}name={{ product.name|urlencode }}&amp;parent={{ product.uuid }}" hx-target="closest tr" hx-swap="afterend" hx-trigger="click once">
           +{{ other_version_count }} version{{ other_version_count|pluralize }}<i class="fas fa-chevron-down fa-xs ms-1" aria-hidden="true"></i>
         </button>
       {% endif %}
-    </span>
+    </div>
   </td>
   <td>
     {% if dataspace.show_usage_policy_in_user_views %}
@@ -51,34 +51,38 @@
   </td>
   <td>
     {% if product.configuration_status %}
-      <span class="badge text-bg-light border fw-normal">
-        {% if product.is_locked %}<i class="fas fa-lock fa-xs me-1" title="Inventory is locked"></i>{% endif %}{{ product.configuration_status }}
-      </span>
+      {% if product.is_locked %}
+        <span class="badge bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle text-nowrap" data-bs-toggle="tooltip" title="Inventory is locked">
+          <i class="fas fa-lock" aria-hidden="true"></i> {{ product.configuration_status }}
+        </span>
+      {% else %}
+        <span class="badge text-bg-light border fw-normal">{{ product.configuration_status }}</span>
+      {% endif %}
     {% endif %}
   </td>
   <td>
     <div class="d-flex flex-wrap gap-1">
       {% if product.max_risk_score %}
-        <a class="text-decoration-none" href="{% inject_preserved_filters product_url %}#vulnerabilities" title="Highest vulnerability risk score">
-          {% include 'vulnerabilities/includes/risk_score_badge.html' with risk_score=product.max_risk_score label="Risk" only %}
+        <a class="text-decoration-none" href="{% inject_preserved_filters product_url %}#vulnerabilities" data-bs-toggle="tooltip" title="Highest vulnerability risk score">
+          {% include 'vulnerabilities/includes/risk_score_badge.html' with risk_score=product.max_risk_score icon="fas fa-bug" only %}
         </a>
       {% elif product.has_vulnerable_packages %}
-        <a class="badge bg-secondary-subtle text-secondary-emphasis text-decoration-none" href="{% inject_preserved_filters product_url %}#vulnerabilities" title="Vulnerable packages">
-          <i class="fas fa-bug" aria-hidden="true"></i> Vulnerable
+        <a class="badge bg-secondary-subtle text-secondary-emphasis text-decoration-none" href="{% inject_preserved_filters product_url %}#vulnerabilities" data-bs-toggle="tooltip" title="Vulnerable packages, risk score not available">
+          <i class="fas fa-bug" aria-hidden="true"></i>
         </a>
       {% endif %}
       {% if product.license_error_count %}
-        <a class="badge bg-danger-subtle text-danger-emphasis text-decoration-none" href="{{ product_url }}?licenses-usage_policy__compliance_alert=error#licenses" title="{{ product.license_error_count }} license{{ product.license_error_count|pluralize }} with a compliance error">
+        <a class="badge bg-danger-subtle text-danger-emphasis text-decoration-none" href="{{ product_url }}?licenses-usage_policy__compliance_alert=error#licenses" data-bs-toggle="tooltip" title="{{ product.license_error_count }} license{{ product.license_error_count|pluralize }} with a compliance error">
           <i class="fas fa-scale-balanced" aria-hidden="true"></i> {{ product.license_error_count }}
         </a>
       {% endif %}
       {% if product.license_warning_count %}
-        <a class="badge bg-warning-subtle text-warning-emphasis text-decoration-none" href="{{ product_url }}?licenses-usage_policy__compliance_alert=warning#licenses" title="{{ product.license_warning_count }} license{{ product.license_warning_count|pluralize }} with a compliance warning">
+        <a class="badge bg-warning-subtle text-warning-emphasis text-decoration-none" href="{{ product_url }}?licenses-usage_policy__compliance_alert=warning#licenses" data-bs-toggle="tooltip" title="{{ product.license_warning_count }} license{{ product.license_warning_count|pluralize }} with a compliance warning">
           <i class="fas fa-scale-balanced" aria-hidden="true"></i> {{ product.license_warning_count }}
         </a>
       {% endif %}
       {% if product.policy_violation_count %}
-        <a class="badge bg-danger-subtle text-danger-emphasis text-decoration-none" href="{{ product_url }}#compliance" title="{{ product.policy_violation_count }} policy rule{{ product.policy_violation_count|pluralize }} triggered">
+        <a class="badge bg-danger-subtle text-danger-emphasis text-decoration-none" href="{{ product_url }}#compliance" data-bs-toggle="tooltip" title="{{ product.policy_violation_count }} policy rule{{ product.policy_violation_count|pluralize }} triggered">
           <i class="fas fa-shield-halved" aria-hidden="true"></i> {{ product.policy_violation_count }}
         </a>
       {% endif %}
