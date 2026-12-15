@@ -50,17 +50,17 @@
             }
         });
 
-        // Display the selection after a dimmed filter label, as the dropdown filters do
+        // Display a dimmed filter label followed by the selection, as the dropdown filters do
         document.querySelectorAll('.filter-bar select.bootstrap-select-filter').forEach(function (select) {
             const selectedLabels = Array.from(select.selectedOptions, (option) => option.textContent.trim());
-            if (!selectedLabels.length) {
-                return;
-            }
             const label = document.createElement('span');
             label.className = 'opacity-75';
             label.textContent = `${select.dataset.filterLabel}:`;
-            const otherCount = selectedLabels.length - 1;
-            const selection = otherCount ? `${selectedLabels[0]} +${otherCount}` : selectedLabels[0];
+            let selection = 'All';
+            if (selectedLabels.length) {
+                const otherCount = selectedLabels.length - 1;
+                selection = otherCount ? `${selectedLabels[0]} +${otherCount}` : selectedLabels[0];
+            }
             select.parentElement.querySelector('.filter-option-inner-inner').replaceChildren(label, ` ${selection}`);
         });
 

@@ -691,7 +691,7 @@ tr.active td.version_grouping {
 }
 .products-table tr.product-expanded > :first-child,
 .products-table tr.product-version-row > :first-child {
-  border-left: 0.25rem solid var(--bs-primary);
+  border-left: 0.25rem solid var(--bs-warning);
 }
 tr.extra-details {
   display: none;

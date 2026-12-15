@@ -36,7 +36,7 @@
         <a class="text-body-tertiary text-decoration-none" href="{% inject_preserved_filters product_url %}" aria-label="No version">&ndash;</a>
       {% endif %}
       {% if not is_version_row and other_version_count > 0 %}
-        <button class="btn btn-sm btn-outline-primary rounded-pill ms-auto py-0 px-2 text-nowrap product-versions-toggle" type="button" aria-expanded="false" data-uuid="{{ product.uuid }}" hx-get="{% url 'product_portfolio:product_list_versions' %}?{% if filter_query %}{{ filter_query }}&amp;{% endif %}name={{ product.name|urlencode }}&amp;parent={{ product.uuid }}" hx-target="closest tr" hx-swap="afterend" hx-trigger="click once">
+        <button class="btn btn-sm btn-light border rounded-pill py-0 px-2 text-body-secondary text-nowrap product-versions-toggle" type="button" aria-expanded="false" data-uuid="{{ product.uuid }}" hx-get="{% url 'product_portfolio:product_list_versions' %}?{% if filter_query %}{{ filter_query }}&amp;{% endif %}name={{ product.name|urlencode }}&amp;parent={{ product.uuid }}" hx-target="closest tr" hx-swap="afterend" hx-trigger="click once">
           +{{ other_version_count }} version{{ other_version_count|pluralize }}<i class="fas fa-chevron-down fa-xs ms-1" aria-hidden="true"></i>
         </button>
       {% endif %}
@@ -51,13 +51,9 @@
   </td>
   <td>
     {% if product.configuration_status %}
-      {% if product.is_locked %}
-        <span class="badge bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle text-nowrap" data-bs-toggle="tooltip" title="Inventory is locked">
-          <i class="fas fa-lock" aria-hidden="true"></i> {{ product.configuration_status }}
-        </span>
-      {% else %}
-        <span class="badge text-bg-light border fw-normal">{{ product.configuration_status }}</span>
-      {% endif %}
+      <span class="badge text-bg-light border fw-normal text-nowrap"{% if product.is_locked %} data-bs-toggle="tooltip" title="Inventory is locked"{% endif %}>
+        {% if product.is_locked %}<i class="fas fa-lock fa-xs text-body-secondary d-inline me-1" aria-hidden="true"></i>{% endif %}{{ product.configuration_status }}
+      </span>
     {% endif %}
   </td>
   <td>

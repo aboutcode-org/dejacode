@@ -103,28 +103,26 @@ class DropDownRightWidget(DropDownWidget):
 
 
 class LabeledDropDownWidget(DropDownWidget):
-    """Render as a button displaying the filter label, and the selected choice label if any."""
+    """Render as a button displaying the filter label and the selected choice label."""
 
     dropdown_template = """
     <div class="dropdown">
       <button type="button" class="btn btn-sm btn-outline-dark dropdown-toggle {active}"
               data-bs-toggle="dropdown" aria-expanded="false" aria-label="{label} filter">
-        {link_content}
+        <span class="opacity-75">{label}:</span> {link_content}
       </button>
       {menu}
     </div>
     """
 
     def get_selected_label(self, value):
+        if not value:
+            return _("All")
         choice_labels = {str(choice_value): label for choice_value, label in self.choices}
         return choice_labels.get(str(value), value)
 
     def render(self, name, value, attrs=None, renderer=None, choices=()):
-        self.link_content = escape(self.label)
-        if value:
-            self.link_content = format_html(
-                '<span class="opacity-75">{}:</span> {}', self.label, self.get_selected_label(value)
-            )
+        self.link_content = escape(self.get_selected_label(value))
         return super().render(name, value, attrs, renderer, choices)
 
 
@@ -223,8 +221,8 @@ class LabeledBootstrapSelectMultipleWidget(BootstrapSelectMultipleWidget):
             {
                 # The active state is set on the button through `data-style`.
                 "class": "bootstrap-select-filter show-tick",
-                "title": self.label,
-                # Read by the filter bar script to display the selection after the label.
+                "title": _("{label}: All").format(label=self.label),
+                # Read by the filter bar script to display the label dimmed.
                 "data-filter-label": self.label,
                 "data-style": style,
                 "data-width": "fit",

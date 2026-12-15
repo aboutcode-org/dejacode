@@ -380,8 +380,7 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         url = product1.get_url("tab_vulnerabilities")
 
         response = self.client.get(url)
-        self.assertContains(response, 'aria-label="Risk filter">\n        Risk\n')
-        self.assertNotContains(response, '<span class="opacity-75">Risk:</span>')
+        self.assertContains(response, '<span class="opacity-75">Risk:</span> All')
         self.assertContains(
             response, "?vulnerabilities-weighted_risk_score=critical#vulnerabilities"
         )
@@ -1775,16 +1774,22 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         self.product1.update(configuration_status=status)
 
         response = self.client.get(url)
-        self.assertContains(
-            response, '<span class="badge text-bg-light border fw-normal">Released</span>'
-        )
+        expected = '<span class="badge text-bg-light border fw-normal text-nowrap">Released</span>'
+        self.assertContains(response, expected, html=True)
         self.assertNotContains(response, "Inventory is locked")
 
         status.is_locked = True
         status.save()
         response = self.client.get(url)
         self.assertContains(response, 'title="Inventory is locked"')
-        self.assertContains(response, '<i class="fas fa-lock" aria-hidden="true"></i> Released')
+        expected = (
+            '<span class="badge text-bg-light border fw-normal text-nowrap"'
+            ' data-bs-toggle="tooltip" title="Inventory is locked">'
+            '<i class="fas fa-lock fa-xs text-body-secondary d-inline me-1" aria-hidden="true">'
+            "</i>Released"
+            "</span>"
+        )
+        self.assertContains(response, expected, html=True)
 
     def test_product_portfolio_list_view_filter_breadcrumbs(self):
         self.client.login(username="nexb_user", password="secret")
