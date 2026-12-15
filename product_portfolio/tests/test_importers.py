@@ -1488,6 +1488,44 @@ class ProductImportFromScanTestCase(TestCase):
 
     @mock.patch("dejacode_toolkit.scancodeio.ScanCodeIO.fetch_project_dependencies")
     @mock.patch("dejacode_toolkit.scancodeio.ScanCodeIO.fetch_project_packages")
+    def test_product_portfolio_import_packages_from_scio_importer_self_dependency(
+        self, mock_fetch_packages, mock_fetch_dependencies
+    ):
+        package_data = {
+            "type": "pypi",
+            "name": "package",
+            "version": "1.0",
+            "purl": "pkg:pypi/package@1.0",
+        }
+        for_package_uid = "pkg:pypi/package@1.0?bom-ref=1"
+        resolved_to_package_uid = "pkg:pypi/package@1.0?bom-ref=2"
+        mock_fetch_packages.return_value = [
+            {**package_data, "package_uid": for_package_uid},
+            {**package_data, "package_uid": resolved_to_package_uid},
+        ]
+        mock_fetch_dependencies.return_value = [
+            {
+                "dependency_uid": "12a4113b-99d2-455a-a96d-468ca29861d6",
+                "for_package_uid": for_package_uid,
+                "resolved_to_package_uid": resolved_to_package_uid,
+            }
+        ]
+
+        importer = ImportPackageFromScanCodeIO(
+            user=self.super_user,
+            project_uuid=uuid.uuid4(),
+            product=self.product1,
+            create_dependencies=True,
+        )
+        created, existing, errors = importer.save()
+        self.assertEqual({"package": ["pkg:pypi/package@1.0"]}, created)
+        self.assertEqual({"package": ["pkg:pypi/package@1.0"]}, existing)
+        self.assertEqual({}, errors)
+        self.assertEqual(1, self.product1.packages.count())
+        self.assertEqual(0, self.product1.dependencies.count())
+
+    @mock.patch("dejacode_toolkit.scancodeio.ScanCodeIO.fetch_project_dependencies")
+    @mock.patch("dejacode_toolkit.scancodeio.ScanCodeIO.fetch_project_packages")
     def test_product_portfolio_import_packages_from_scio_importer_vex(
         self, mock_fetch_packages, mock_fetch_dependencies
     ):

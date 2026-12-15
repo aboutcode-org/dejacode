@@ -942,6 +942,10 @@ class ImportPackageFromScanCodeIO:
             resolved_to_package = self.package_uid_mapping.get(resolved_to_package_uid)
             dependency_data["resolved_to_package"] = resolved_to_package
 
+        # Several SBOM entries (bom-ref) can match the same existing package.
+        if for_package and for_package == resolved_to_package:
+            return
+
         # Check if the dependency entry already exists in the product.
         if for_package and resolved_to_package:
             resolved_dependency_qs = dependency_qs.filter(
