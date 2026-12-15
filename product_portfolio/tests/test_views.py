@@ -1972,19 +1972,7 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         for parent in ["", "<script>"]:
             response = self.client.get(url, {"name": "Product3", "parent": parent})
             self.assertEqual(404, response.status_code)
-        self.assertEqual(
-            404,
-            self.client.get(
-                url, {"name": "Product3", "parent": self.product1.uuid, "offset": "x"}
-            ).status_code,
-        )
-        self.assertEqual(
-            404,
-            self.client.get(
-                url, {"name": "Product3", "parent": self.product1.uuid, "offset": 0}
-            ).status_code,
-        )
-        for offset in ["9" * 20, "9" * 5000]:
+        for offset in ["x", 0, "9" * 20, "9" * 5000]:
             response = self.client.get(
                 url, {"name": "Product3", "parent": self.product1.uuid, "offset": offset}
             )
