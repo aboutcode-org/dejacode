@@ -1699,9 +1699,15 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         url = resolve_url("product_portfolio:product_list")
         product_url = self.product1.get_absolute_url()
 
+        # An empty inventory was never analyzed: no health badge
         response = self.client.get(url)
-        product_count = len(response.context_data["object_list"])
-        self.assertContains(response, "</i> OK</span>", count=product_count)
+        self.assertNotContains(response, "</i> OK</span>")
+
+        ProductComponent.objects.create(
+            product=self.product1, component=self.component1, dataspace=self.dataspace
+        )
+        response = self.client.get(url)
+        self.assertContains(response, "</i> OK</span>", count=1)
 
         owner = Owner.objects.create(name="Owner", dataspace=self.dataspace)
         license_content_type = ContentType.objects.get_for_model(License)
@@ -1761,7 +1767,7 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
             f'href="{product_url}#compliance" data-bs-toggle="tooltip"'
             ' title="1 policy rule triggered"',
         )
-        self.assertContains(response, "</i> OK</span>", count=product_count - 1)
+        self.assertNotContains(response, "</i> OK</span>")
 
         # Packages under the product risk threshold are not counted
         self.product1.update(vulnerabilities_risk_threshold=8)
