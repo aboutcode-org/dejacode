@@ -1,20 +1,16 @@
 ---
-name: DejaCode enhancement request
+name: Enhancement request
 about: Suggest an enhancement for DejaCode
-title: 'Enhancement request: '
-labels: design needed, enhancement
+title: ''
+labels: enhancement
 assignees: ''
 
 ---
 
-**Is your enhancement request related to a problem? Please describe.**
-Describe the problem that you would like to address.
+<!-- Read the issue guidelines first: https://github.com/aboutcode-org/dejacode/blob/main/CONTRIBUTING.md#issues-first -->
 
-**What are the benefits of the requested enhancement?**
-How will the new functionality benefit DejaCode users? 
+**Problem**
+<!-- What you are trying to do, and why it matters. Describe the problem before any solution. -->
 
-**Describe the solution you would like**
-Provide a concise scenario or use case that needs to be supported in DejaCode.
-
-**Additional notes**
-Add any other context or screenshots about the feature request here.
+**Proposed solution**
+<!-- Optional. -->
