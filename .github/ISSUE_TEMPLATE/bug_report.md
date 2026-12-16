@@ -1,26 +1,23 @@
 ---
 name: Bug report
-about: Create a report to help us improve
-title: 'BUG: '
-labels: bug, design needed, enhancement
+about: Report a problem in DejaCode
+title: ''
+labels: bug
 assignees: ''
 
 ---
 
-**Describe the bug**
-A clear and concise description of what the bug is.
+<!-- Read the issue guidelines first: https://github.com/aboutcode-org/dejacode/blob/main/CONTRIBUTING.md#issues-first -->
 
-**To Reproduce**
-Steps to reproduce the behavior:
-1. Go to '...'
-2. Click on '....'
-3. Scroll down to '....'
-4. See error
+**Problem**
+<!-- What you were trying to do, what happened, and why it matters. -->
 
-**Expected behavior**
-A clear and concise description of what you expected to happen.
+**To reproduce**
+- DejaCode version:
+- Steps:
+- Minimal input file, if relevant:
 
-**Screenshots**
-If applicable, add screenshots to help explain your problem.
+**Expected result**
 
-**Context (OS, Browser, Device, etc.):**
+**Actual result**
+<!-- Include the full error message, and screenshots if relevant. -->
