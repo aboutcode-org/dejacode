@@ -1,6 +1,16 @@
 Release notes
 =============
 
+### Version 6.2.0
+
+* feat(import): add an option to improve packages from PurlDB after a product import by @tdruez in https://github.com/aboutcode-org/dejacode/pull/630
+* fix(sbom): export the product dependency graph in CycloneDX by @tdruez in https://github.com/aboutcode-org/dejacode/pull/633
+* fix(sbom): export the product dependency graph in SPDX by @tdruez in https://github.com/aboutcode-org/dejacode/pull/637
+* fix(import): skip SBOM dependencies resolving to their own package by @tdruez in https://github.com/aboutcode-org/dejacode/pull/631
+* fix(import): de-duplicate product-level dependencies on re-import by @tdruez in https://github.com/aboutcode-org/dejacode/pull/636
+* fix(ui): use native anchors for in-page links and URL-encode search queries by @tdruez in https://github.com/aboutcode-org/dejacode/pull/629
+* fix: check out text files with LF and drop SRI on self-hosted assets by @tdruez in https://github.com/aboutcode-org/dejacode/pull/628
+
 ### Version 6.1.1
 
 * fix: clear applied_by_preset on propagated and API-updated analyses by @tdruez in https://github.com/aboutcode-org/dejacode/pull/619
