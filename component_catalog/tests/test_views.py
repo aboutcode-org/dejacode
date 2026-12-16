@@ -3496,6 +3496,21 @@ class PackageUserViewsTestCase(MaxQueryMixin, TestCase):
         expected = "Automatically updated license_expression, homepage_url from scan results"
         self.assertIn(expected, notif.description)
 
+        # Test unsuccessful scan notification.
+        data["run"]["status"] = "failure"
+
+        response = self.client.post(webhook_url, data=data, content_type="application/json")
+
+        self.assertEqual(200, response.status_code)
+
+        # Verify package update is not triggered for unsuccessful scans.
+        mock_update_from_scan.assert_called_once()
+
+        notif = Notification.objects.latest("timestamp")
+        self.assertEqual("Scan failure", notif.verb)
+        self.assertEqual(self.package1.download_url, notif.description)
+        self.assertEqual(3, Notification.objects.count())
+
     def test_package_details_mark_notifications_as_read(self):
         package_url = self.package1.get_absolute_url()
         self.client.login(username=self.super_user.username, password="secret")
