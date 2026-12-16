@@ -298,6 +298,10 @@ class SPDXTestCase(TestCase):
         }
         assert expected == document.as_dict()
 
+    def test_spdx_document_as_dict_describes(self):
+        document = spdx.Document(**self.document_data, describes=["SPDXRef-root"])
+        self.assertEqual(["SPDXRef-root"], document.as_dict()["documentDescribes"])
+
     def test_spdx_document_as_json(self):
         document = spdx.Document(**self.document_data)
         assert isinstance(document.as_json(), str)

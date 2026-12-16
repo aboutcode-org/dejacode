@@ -123,6 +123,16 @@ class OutputsTestCase(TestCase):
             },
             "packages": [
                 {
+                    "name": "Product With Space",
+                    "SPDXID": f"SPDXRef-dejacode-product-{product.uuid}",
+                    "downloadLocation": "NOASSERTION",
+                    "licenseConcluded": "NOASSERTION",
+                    "copyrightText": "NOASSERTION",
+                    "filesAnalyzed": False,
+                    "versionInfo": "2.0",
+                    "licenseDeclared": "NOASSERTION",
+                },
+                {
                     "name": "name",
                     "SPDXID": f"SPDXRef-dejacode-package-{package.uuid}",
                     "downloadLocation": "NOASSERTION",
@@ -136,9 +146,16 @@ class OutputsTestCase(TestCase):
                             "referenceLocator": "pkg:type/name",
                         }
                     ],
+                },
+            ],
+            "documentDescribes": [f"SPDXRef-dejacode-product-{product.uuid}"],
+            "relationships": [
+                {
+                    "spdxElementId": f"SPDXRef-dejacode-product-{product.uuid}",
+                    "relatedSpdxElement": f"SPDXRef-dejacode-package-{package.uuid}",
+                    "relationshipType": "DEPENDS_ON",
                 }
             ],
-            "documentDescribes": [f"SPDXRef-dejacode-package-{package.uuid}"],
         }
         self.assertEqual(expected, document.as_dict())
 
@@ -158,7 +175,7 @@ class OutputsTestCase(TestCase):
         bom_as_dict = json.loads(outputs.get_cyclonedx_bom_json(bom))
         return {entry["ref"]: entry.get("dependsOn", []) for entry in bom_as_dict["dependencies"]}
 
-    def test_outputs_get_cyclonedx_bom_dependencies(self):
+    def make_dependency_graph_product(self):
         product = Product.objects.create(name="Product", dataspace=self.dataspace)
         package_a = make_package(self.dataspace, package_url="pkg:npm/a@1.0")
         package_b = make_package(self.dataspace, package_url="pkg:npm/b@1.0")
@@ -179,6 +196,37 @@ class OutputsTestCase(TestCase):
         make_product_dependency(
             product, for_package=package_not_in_product, resolved_to_package=package_b
         )
+        return product, package_a, package_b, package_c, component
+
+    def test_outputs_get_spdx_document_dependencies(self):
+        product, package_a, package_b, package_c, component = self.make_dependency_graph_product()
+
+        document_as_dict = outputs.get_spdx_document(product, self.super_user).as_dict()
+        product_spdx_id = f"SPDXRef-dejacode-product-{product.uuid}"
+        self.assertEqual([product_spdx_id], document_as_dict["documentDescribes"])
+        relationships = [
+            (
+                relationship["spdxElementId"],
+                relationship["relatedSpdxElement"],
+                relationship["relationshipType"],
+            )
+            for relationship in document_as_dict["relationships"]
+        ]
+        expected = [
+            (product_spdx_id, component.spdx_id, "DEPENDS_ON"),
+            (product_spdx_id, package_a.spdx_id, "DEPENDS_ON"),
+            (product_spdx_id, package_b.spdx_id, "DEPENDS_ON"),
+            (package_b.spdx_id, package_a.spdx_id, "DEPENDS_ON"),
+            (package_b.spdx_id, package_c.spdx_id, "DEPENDS_ON"),
+        ]
+        self.assertEqual(sorted(expected), sorted(relationships))
+
+        document_as_dict = outputs.get_spdx_document(package_a, self.super_user).as_dict()
+        self.assertEqual([package_a.spdx_id], document_as_dict["documentDescribes"])
+        self.assertNotIn("relationships", document_as_dict)
+
+    def test_outputs_get_cyclonedx_bom_dependencies(self):
+        product, package_a, package_b, package_c, component = self.make_dependency_graph_product()
 
         dependencies = self.get_cyclonedx_dependencies(product)
         expected = {

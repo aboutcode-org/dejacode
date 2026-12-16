@@ -824,6 +824,10 @@ def component_mixin_factory(verbose_name):
         def get_export_cyclonedx_url(self):
             return self.get_url("export_cyclonedx")
 
+        @property
+        def spdx_id(self):
+            return f"SPDXRef-dejacode-{self._meta.model_name}-{self.uuid}"
+
         def get_about_files(self):
             """
             Return the list of all AboutCode files from all the Packages
@@ -1364,10 +1368,6 @@ class Component(
             )
 
         return without_empty_values(component_data)
-
-    @property
-    def spdx_id(self):
-        return f"SPDXRef-dejacode-{self._meta.model_name}-{self.uuid}"
 
     def as_spdx(self, license_concluded=None):
         """
