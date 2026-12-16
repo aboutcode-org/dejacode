@@ -3434,10 +3434,7 @@ class PackageUserViewsTestCase(MaxQueryMixin, TestCase):
         webhook_url = get_webhook_url(view_name, self.super_user.uuid)
         response = self.client.post(webhook_url, data=data, content_type="application/json")
         self.assertEqual(200, response.status_code)
-        self.assertEqual(
-            b'{"message": "Notification created"}',
-            response.content,
-        )
+        self.assertEqual(b'{"message": "Notification created"}', response.content)
 
         notif = Notification.objects.get()
         self.assertTrue(notif.unread)
