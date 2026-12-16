@@ -1488,6 +1488,64 @@ class ProductImportFromScanTestCase(TestCase):
 
     @mock.patch("dejacode_toolkit.scancodeio.ScanCodeIO.fetch_project_dependencies")
     @mock.patch("dejacode_toolkit.scancodeio.ScanCodeIO.fetch_project_packages")
+    def test_product_portfolio_import_packages_from_scio_importer_duplicate_product_dependency(
+        self, mock_fetch_packages, mock_fetch_dependencies
+    ):
+        package_uid = "895de5cb-2d40-4532-ae46-56104cd6a1bf"
+        mock_fetch_packages.return_value = [
+            {
+                "type": "pypi",
+                "name": "dep",
+                "version": "0.5",
+                "purl": "pkg:pypi/dep@0.5",
+                "package_uid": package_uid,
+            },
+        ]
+        mock_fetch_dependencies.return_value = [
+            {
+                "dependency_uid": "12a4113b-99d2-455a-a96d-468ca29861d6",
+                "for_package_uid": None,
+                "resolved_to_package_uid": package_uid,
+            }
+        ]
+        importer = ImportPackageFromScanCodeIO(
+            user=self.super_user,
+            project_uuid=uuid.uuid4(),
+            product=self.product1,
+            create_dependencies=True,
+        )
+        importer.save()
+        self.assertEqual(1, self.product1.dependencies.count())
+
+        # A new ScanCode.io project generates a new dependency_uid for the same entry.
+        mock_fetch_dependencies.return_value = [
+            {
+                "dependency_uid": "a46c682f-51a7-44a4-a00f-ccfc826befc6",
+                "for_package_uid": None,
+                "resolved_to_package_uid": package_uid,
+            }
+        ]
+        importer = ImportPackageFromScanCodeIO(
+            user=self.super_user,
+            project_uuid=uuid.uuid4(),
+            product=self.product1,
+            create_dependencies=True,
+        )
+        created, existing, errors = importer.save()
+        self.assertEqual({}, created)
+        expected = {
+            "package": ["pkg:pypi/dep@0.5"],
+            "dependency": ["a46c682f-51a7-44a4-a00f-ccfc826befc6"],
+        }
+        self.assertEqual(expected, existing)
+        self.assertEqual({}, errors)
+        self.assertEqual(1, self.product1.dependencies.count())
+        dependency = self.product1.dependencies.get()
+        self.assertIsNone(dependency.for_package)
+        self.assertEqual("pkg:pypi/dep@0.5", str(dependency.resolved_to_package))
+
+    @mock.patch("dejacode_toolkit.scancodeio.ScanCodeIO.fetch_project_dependencies")
+    @mock.patch("dejacode_toolkit.scancodeio.ScanCodeIO.fetch_project_packages")
     def test_product_portfolio_import_packages_from_scio_importer_self_dependency(
         self, mock_fetch_packages, mock_fetch_dependencies
     ):

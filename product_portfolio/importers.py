@@ -947,7 +947,7 @@ class ImportPackageFromScanCodeIO:
             return
 
         # Check if the dependency entry already exists in the product.
-        if for_package and resolved_to_package:
+        if resolved_to_package:
             resolved_dependency_qs = dependency_qs.filter(
                 for_package=for_package,
                 resolved_to_package=resolved_to_package,
