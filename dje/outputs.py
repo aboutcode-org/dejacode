@@ -110,46 +110,103 @@ def get_spdx_document(instance, user):
         tool=f"DejaCode-{dejacode_version}",
     )
 
+    packages = [package.as_spdx() for package in spdx_packages]
+    describes = []
+    relationships = []
+    if hasattr(instance, "get_resolved_dependencies"):
+        # The document describes the product only, not every package (spdx-spec#395).
+        root_package = spdx.Package(
+            name=instance.name,
+            spdx_id=instance.spdx_id,
+            version=instance.version,
+        )
+        packages.insert(0, root_package)
+        describes = [root_package.spdx_id]
+
+        resolved_dependencies = instance.get_resolved_dependencies()
+        dependency_graph = get_dependency_graph(spdx_packages, resolved_dependencies)
+        for inventory_item, is_direct, dependency_items in dependency_graph:
+            spdx_id = inventory_item.related_component_or_package.spdx_id
+            if is_direct:
+                relationships.append(
+                    spdx.Relationship(
+                        spdx_id=root_package.spdx_id,
+                        related_spdx_id=spdx_id,
+                        relationship="DEPENDS_ON",
+                    )
+                )
+            relationships.extend(
+                spdx.Relationship(
+                    spdx_id=spdx_id,
+                    related_spdx_id=dependency_item.related_component_or_package.spdx_id,
+                    relationship="DEPENDS_ON",
+                )
+                for dependency_item in dependency_items
+            )
+
     document = spdx.Document(
         name=f"dejacode_{instance.dataspace.name}_{instance._meta.model_name}_{instance}",
         namespace=f"https://dejacode.com/spdxdocs/{instance.uuid}",
         creation_info=creation_info,
-        packages=[package.as_spdx() for package in spdx_packages],
+        packages=packages,
+        describes=describes,
         extracted_licenses=get_spdx_extracted_licenses(spdx_packages),
+        relationships=relationships,
     )
 
     return document
 
 
-def add_cyclonedx_components(bom, root_component, inventory_items, resolved_dependencies):
-    """Add the inventory items to the ``bom`` with the product dependency graph."""
+def get_dependency_graph(inventory_items, resolved_dependencies):
+    """
+    Return an ``(inventory_item, is_direct, dependency_items)`` tuple for each of the
+    ``inventory_items``, from the product dependency graph.
+    """
     dependency_ids = defaultdict(set)
     for for_package_id, resolved_to_package_id in resolved_dependencies:
         dependency_ids[for_package_id].add(resolved_to_package_id)
     product_dependency_ids = dependency_ids.pop(None, set())
 
-    components = [
-        (getattr(inventory_item, "package_id", None), inventory_item.as_cyclonedx())
+    package_items = {
+        inventory_item.package_id: inventory_item
         for inventory_item in inventory_items
-    ]
-    package_bom_refs = {
-        package_id: component.bom_ref for package_id, component in components if package_id
+        if getattr(inventory_item, "package_id", None)
     }
     resolved_package_ids = set().union(
-        *(ids for package_id, ids in dependency_ids.items() if package_id in package_bom_refs)
+        *(ids for package_id, ids in dependency_ids.items() if package_id in package_items)
     )
 
-    root_dependencies = []
-    for package_id, component in components:
-        bom.components.add(component)
+    dependency_graph = []
+    for inventory_item in inventory_items:
+        package_id = getattr(inventory_item, "package_id", None)
         is_direct = package_id in product_dependency_ids or package_id not in resolved_package_ids
+        dependency_items = [
+            package_items[resolved_to_package_id]
+            for resolved_to_package_id in sorted(dependency_ids.get(package_id, ()))
+            if resolved_to_package_id in package_items
+        ]
+        dependency_graph.append((inventory_item, is_direct, dependency_items))
+
+    return dependency_graph
+
+
+def add_cyclonedx_components(bom, root_component, inventory_items, resolved_dependencies):
+    """Add the inventory items to the ``bom`` with the product dependency graph."""
+    components = {
+        inventory_item: inventory_item.as_cyclonedx() for inventory_item in inventory_items
+    }
+
+    root_dependencies = []
+    dependency_graph = get_dependency_graph(inventory_items, resolved_dependencies)
+    for inventory_item, is_direct, dependency_items in dependency_graph:
+        component = components[inventory_item]
+        bom.components.add(component)
         if is_direct:
             root_dependencies.append(Dependency(ref=component.bom_ref))
 
         dependencies = [
-            Dependency(ref=package_bom_refs[resolved_to_package_id])
-            for resolved_to_package_id in dependency_ids.get(package_id, ())
-            if resolved_to_package_id in package_bom_refs
+            Dependency(ref=components[dependency_item].bom_ref)
+            for dependency_item in dependency_items
         ]
         bom.dependencies.add(Dependency(ref=component.bom_ref, dependencies=dependencies))
 

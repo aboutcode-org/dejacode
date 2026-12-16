@@ -388,6 +388,7 @@ class Document:
     data_license: str = "CC0-1.0"
     comment: str = ""
 
+    describes: list[str] = field(default_factory=list)
     files: list[File] = field(default_factory=list)
     extracted_licenses: list[ExtractedLicensingInfo] = field(default_factory=list)
     relationships: list[Relationship] = field(default_factory=list)
@@ -402,7 +403,7 @@ class Document:
             "documentNamespace": self.namespace,
             "creationInfo": self.creation_info.as_dict(),
             "packages": [package.as_dict() for package in self.packages],
-            "documentDescribes": [package.spdx_id for package in self.packages],
+            "documentDescribes": self.describes or [package.spdx_id for package in self.packages],
         }
 
         if self.files:
