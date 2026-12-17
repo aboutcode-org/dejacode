@@ -1931,11 +1931,13 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         product3 = response.context_data["object_list"][0]
         self.assertEqual("13.3.3-build180", product3.version)
         self.assertEqual(4, product3.matching_version_count)
-        self.assertContains(response, "+3 versions")
+        self.assertContains(response, f'aria-expanded="false" data-uuid="{product3.uuid}"')
+        self.assertContains(response, "4 versions")
 
         response = self.client.get(url, {"primary_language": "C"})
         self.assertEqual("product", response.context["results_label"])
-        self.assertContains(response, "+2 versions")
+        self.assertEqual(3, response.context_data["object_list"][-1].matching_version_count)
+        self.assertContains(response, "3 versions")
 
         response = self.client.get(url, {"q": "1.0"})
         product3 = response.context_data["object_list"][-1]

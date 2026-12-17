@@ -1,5 +1,5 @@
 {% load inject_preserved_filters naturaltime_short from dje_tags %}
-{% with other_version_count=product.matching_version_count|add:"-1" product_url=product.get_absolute_url %}
+{% with product_url=product.get_absolute_url %}
 <tr{% if is_version_row %} class="product-version-row" data-parent-uuid="{{ parent_uuid }}"{% endif %}>
   <th scope="row">
     <input name="checkbox-for-selection" value="{{ product.uuid }}" data-version="{{ product.version }}" type="checkbox" aria-label="Select row">
@@ -13,9 +13,16 @@
         <i class="fas fa-turn-up fa-rotate-90 fa-xs me-2" aria-hidden="true"></i>{{ product.name }}
       </span>
     {% else %}
-      <strong>
-        <a href="{% inject_preserved_filters product_url %}">{{ product.name }}</a>
-      </strong>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <strong>
+          <a href="{% inject_preserved_filters product_url %}">{{ product.name }}</a>
+        </strong>
+        {% if product.matching_version_count > 1 %}
+          <button class="btn btn-sm btn-outline-secondary py-0 text-nowrap product-versions-toggle" type="button" aria-expanded="false" data-uuid="{{ product.uuid }}" hx-get="{% url 'product_portfolio:product_list_versions' %}?name={{ product.name|urlencode }}&amp;parent={{ product.uuid }}{% if preserved_filters %}&amp;{{ preserved_filters }}{% endif %}" hx-target="closest tr" hx-swap="afterend" hx-trigger="click once" hx-disabled-elt="this">
+            <i class="fas fa-chevron-down fa-xs me-1" aria-hidden="true"></i>{{ product.matching_version_count }} versions
+          </button>
+        {% endif %}
+      </div>
       {% if product.owner or product.keywords %}
         <div class="d-flex flex-wrap align-items-center gap-1 small fw-normal text-body-secondary mt-1">
           {% if product.owner %}
@@ -29,18 +36,11 @@
     {% endif %}
   </th>
   <td>
-    <div class="d-flex flex-wrap align-items-center gap-2">
-      {% if product.version %}
-        <a href="{% inject_preserved_filters product_url %}">{{ product.version }}</a>
-      {% else %}
-        <a class="text-body-tertiary text-decoration-none" href="{% inject_preserved_filters product_url %}" aria-label="No version">&ndash;</a>
-      {% endif %}
-      {% if not is_version_row and other_version_count > 0 %}
-        <button class="btn btn-sm rounded-pill py-0 px-2 fw-medium text-nowrap product-versions-toggle" type="button" aria-expanded="false" data-uuid="{{ product.uuid }}" hx-get="{% url 'product_portfolio:product_list_versions' %}?name={{ product.name|urlencode }}&amp;parent={{ product.uuid }}{% if preserved_filters %}&amp;{{ preserved_filters }}{% endif %}" hx-target="closest tr" hx-swap="afterend" hx-trigger="click once" hx-disabled-elt="this">
-          +{{ other_version_count }} version{{ other_version_count|pluralize }}<i class="fas fa-chevron-down fa-xs ms-1" aria-hidden="true"></i>
-        </button>
-      {% endif %}
-    </div>
+    {% if product.version %}
+      <a href="{% inject_preserved_filters product_url %}">{{ product.version }}</a>
+    {% else %}
+      <a class="text-body-tertiary text-decoration-none" href="{% inject_preserved_filters product_url %}" aria-label="No version">&ndash;</a>
+    {% endif %}
   </td>
   <td>
     {% if dataspace.show_usage_policy_in_user_views %}

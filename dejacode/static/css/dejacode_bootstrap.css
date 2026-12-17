@@ -693,21 +693,8 @@ tr.active td.version_grouping {
 .products-table tr.product-version-row > :first-child {
   border-left: 0.25rem solid var(--bs-djc-blue-bg);
 }
-/* Tinted like a clickable chip, filled like the active nav pills once expanded */
-.product-versions-toggle {
-  --bs-btn-color: var(--bs-djc-blue-bg);
-  --bs-btn-bg: color-mix(in srgb, var(--bs-djc-blue-bg) 12%, transparent);
-  --bs-btn-hover-color: var(--bs-djc-blue-bg);
-  --bs-btn-hover-bg: color-mix(in srgb, var(--bs-djc-blue-bg) 22%, transparent);
-  --bs-btn-active-color: #fff;
-  --bs-btn-active-bg: var(--bs-djc-blue-bg);
-  --bs-btn-active-border-color: var(--bs-djc-blue-bg);
-}
-[data-bs-theme=dark] .product-versions-toggle {
-  --bs-btn-color: var(--bs-emphasis-color);
-  --bs-btn-hover-color: var(--bs-emphasis-color);
-  --bs-btn-bg: color-mix(in srgb, var(--bs-djc-blue-bg) 20%, transparent);
-  --bs-btn-hover-bg: color-mix(in srgb, var(--bs-djc-blue-bg) 40%, transparent);
+.product-versions-toggle[aria-expanded="false"] .fa-chevron-down {
+  transform: rotate(-90deg);
 }
 tr.extra-details {
   display: none;

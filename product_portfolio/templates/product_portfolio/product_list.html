@@ -64,10 +64,6 @@
             button.addEventListener('click', function () {
                 const isExpanded = button.getAttribute('aria-expanded') === 'true';
                 button.setAttribute('aria-expanded', String(!isExpanded));
-                button.classList.toggle('active', !isExpanded);
-                const icon = button.querySelector('i');
-                icon.classList.toggle('fa-chevron-down', isExpanded);
-                icon.classList.toggle('fa-chevron-up', !isExpanded);
                 button.closest('tr').classList.toggle('product-expanded', !isExpanded);
                 const selector = `tr[data-parent-uuid="${CSS.escape(button.dataset.uuid)}"]`;
                 document.querySelectorAll(selector).forEach(function (row) {
