@@ -57,7 +57,7 @@ from dje.models import HistoryFieldsMixin
 from dje.models import ProductSecuredQuerySet
 from dje.models import ReferenceNotesMixin
 from dje.models import colored_icon_mixin_factory
-from dje.utils import natural_version_sort_key
+from dje.utils import version_sort_key_expression
 from dje.validators import generic_uri_validator
 from dje.validators import validate_url_segment
 from dje.validators import validate_version
@@ -206,16 +206,8 @@ class ProductQuerySet(DataspacedQuerySet):
 
     def with_license_compliance_counts(self):
         return self.annotate(
-            license_warning_count=Count(
-                "productpackages__licenses",
-                filter=Q(productpackages__licenses__usage_policy__compliance_alert="warning"),
-                distinct=True,
-            ),
-            license_error_count=Count(
-                "productpackages__licenses",
-                filter=Q(productpackages__licenses__usage_policy__compliance_alert="error"),
-                distinct=True,
-            ),
+            license_warning_count=license_alert_count("warning"),
+            license_error_count=license_alert_count("error"),
         )
 
     def with_compliance_data(self):
@@ -279,15 +271,17 @@ class ProductQuerySet(DataspacedQuerySet):
             )
         )
         # Subqueries: joins on the inventory, packages and licenses would multiply the rows.
-        return self.with_risk_threshold().annotate(
-            productinventoryitem_count=Coalesce(
-                product_subquery(ProductInventoryItem.objects.all(), Count("pk")), 0
-            ),
-            max_weighted_risk_score=product_subquery(
-                above_risk_threshold, Max("weighted_risk_score")
-            ),
-            license_error_count=license_alert_count("error"),
-            license_warning_count=license_alert_count("warning"),
+        return (
+            self.with_risk_threshold()
+            .with_license_compliance_counts()
+            .annotate(
+                productinventoryitem_count=Coalesce(
+                    product_subquery(ProductInventoryItem.objects.all(), Count("pk")), 0
+                ),
+                max_weighted_risk_score=product_subquery(
+                    above_risk_threshold, Max("weighted_risk_score")
+                ),
+            )
         )
 
 
@@ -473,7 +467,7 @@ class Product(
     )
 
     version_sort_key = models.GeneratedField(
-        expression=natural_version_sort_key("version"),
+        expression=version_sort_key_expression("version"),
         output_field=models.TextField(db_collation="C"),
         db_persist=True,
         help_text=_("Computed from the version, to sort versions in natural order."),

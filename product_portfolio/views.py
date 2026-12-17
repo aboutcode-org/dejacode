@@ -14,7 +14,6 @@ from collections import defaultdict
 from collections import namedtuple
 from operator import attrgetter
 from urllib.parse import unquote_plus
-from urllib.parse import urlencode
 
 from django.conf import settings
 from django.contrib import messages
@@ -43,6 +42,7 @@ from django.http import FileResponse
 from django.http import Http404
 from django.http import HttpResponse
 from django.http import JsonResponse
+from django.http import QueryDict
 from django.shortcuts import get_object_or_404
 from django.shortcuts import redirect
 from django.shortcuts import render
@@ -91,6 +91,7 @@ from dje.templatetags.dje_tags import urlize_target_blank
 from dje.utils import chunked
 from dje.utils import get_help_text
 from dje.utils import get_object_compare_diff
+from dje.utils import get_preserved_filters
 from dje.utils import get_safe_referer
 from dje.utils import group_by_simple
 from dje.utils import is_uuid4
@@ -248,7 +249,7 @@ class ProductListView(
             "health",
             "Health",
             help_text=(
-                "Highest vulnerability risk score, licenses with compliance alerts, "
+                "Highest weighted risk score, licenses with compliance alerts, "
                 "policy rules triggered"
             ),
         ),
@@ -366,41 +367,32 @@ class ProductListVersionsView(
         context = super().get_context_data(**kwargs)
         name = self.request.GET.get("name")
         parent_uuid = self.request.GET.get("parent")
-        offset = self.request.GET.get("offset", "1")
-        # The length bound keeps the value within the PostgreSQL OFFSET range.
-        is_valid_offset = offset.isdecimal() and len(offset) <= 9 and int(offset) >= 1
-        if not name or not is_uuid4(parent_uuid) or not is_valid_offset:
+        if not name or not is_uuid4(parent_uuid):
             raise Http404
 
-        offset = int(offset)
         product_qs = get_product_list_queryset(self.request.user)
         filterset = ProductListFilterSet(
-            self.request.GET,
+            QueryDict(self.request.GET.get("_list_filters", "")),
             queryset=product_qs.filter(name=name),
             dataspace=self.request.user.dataspace,
         )
-        matching_versions = product_qs.filter(id__in=filterset.qs.values("id"))
-        products = with_product_list_row_data(matching_versions).order_by(
-            "-version_sort_key", "id"
-        )[offset : offset + self.limit]
+        # The parent is excluded, not skipped: a version created since the list
+        # was loaded can be the latest one.
+        other_versions = product_qs.filter(id__in=filterset.qs.values("id")).exclude(
+            uuid=parent_uuid
+        )
+        products = with_product_list_row_data(other_versions).order_by("-version_sort_key", "id")
+        page = Paginator(products, self.limit).get_page(self.request.GET.get("page"))
 
-        next_offset = offset + self.limit
-        remaining_count = max(matching_versions.count() - next_offset, 0)
+        remaining_count = page.paginator.count - page.end_index()
         load_more_query = self.request.GET.copy()
-        load_more_query["offset"] = next_offset
-        # The product list filters, kept in the links as on the product list rows
-        list_query = self.request.GET.copy()
-        for parameter in ("name", "parent", "offset"):
-            list_query.pop(parameter, None)
-        preserved_filters = ""
-        if list_query:
-            preserved_filters = urlencode({"_list_filters": list_query.urlencode()})
+        load_more_query["page"] = page.number + 1
         context.update(
             {
-                "products": products,
+                "products": page.object_list,
                 "dataspace": self.request.user.dataspace,
                 "opts": Product._meta,
-                "preserved_filters": preserved_filters,
+                "preserved_filters": get_preserved_filters(self.request, Product),
                 "parent_uuid": parent_uuid,
                 "remaining_count": remaining_count,
                 "next_count": min(remaining_count, self.limit),

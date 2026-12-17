@@ -1709,6 +1709,17 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         response = self.client.get(url)
         self.assertContains(response, "</i> OK</span>", count=1)
 
+        # Vulnerable packages under the risk threshold are not OK
+        self.product2.update(vulnerabilities_risk_threshold=8)
+        ProductPackage.objects.create(
+            product=self.product2,
+            package=make_package(self.dataspace, risk_score=5),
+            dataspace=self.dataspace,
+        )
+        response = self.client.get(url)
+        self.assertContains(response, "</i> OK</span>", count=1)
+        self.assertContains(response, 'title="Vulnerable packages"', count=1)
+
         owner = Owner.objects.create(name="Owner", dataspace=self.dataspace)
         license_content_type = ContentType.objects.get_for_model(License)
         for compliance_alert in [UsagePolicy.Compliance.ERROR, UsagePolicy.Compliance.WARNING]:
@@ -1773,7 +1784,11 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         self.product1.update(vulnerabilities_risk_threshold=8)
         response = self.client.get(url)
         self.assertIsNone(response.context_data["object_list"][0].max_weighted_risk_score)
-        self.assertNotContains(response, f'href="{product_url}#vulnerabilities"')
+        self.assertContains(
+            response,
+            f'href="{product_url}#vulnerabilities" data-bs-toggle="tooltip"'
+            ' title="Vulnerable packages"',
+        )
 
         self.product1.update(vulnerabilities_risk_threshold=7.5)
         response = self.client.get(url)
@@ -1783,7 +1798,11 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         self.product1.update(vulnerabilities_risk_threshold=None)
         ProductPackage.objects.filter(product=self.product1).update(weighted_risk_score=0)
         response = self.client.get(url)
-        self.assertContains(response, 'data-bs-toggle="tooltip" title="Vulnerable packages"')
+        self.assertContains(
+            response,
+            f'href="{product_url}#vulnerabilities" data-bs-toggle="tooltip"'
+            ' title="Vulnerable packages"',
+        )
 
     def test_product_portfolio_list_view_filter_bar(self):
         self.client.login(username="nexb_user", password="secret")
@@ -1813,6 +1832,12 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         response = self.client.get(url, {"q": "log", "sort": "name"})
         self.assertEqual([contains_match, exact_match], response.context_data["object_list"])
 
+        # Without a containment match, the search falls back on the rank
+        best_rank = make_product(self.dataspace, name="Tracer logger", version="logger")
+        other_rank = make_product(self.dataspace, name="Alpha", version="logger")
+        response = self.client.get(url, {"q": "loggers"})
+        self.assertEqual([best_rank, other_rank], response.context_data["object_list"])
+
     def test_product_portfolio_list_view_modified_date_of_versions(self):
         self.client.login(username="nexb_user", password="secret")
         url = resolve_url("product_portfolio:product_list")
@@ -1839,10 +1864,14 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
             self.client.get(url, {"name": "Product3", "parent": self.product1.uuid})
 
     def make_product3_versions(self):
+        """Return the latest version, displayed in the product list row."""
         for version in ["1.35.15", "1.37.0", "13.3.3-build180"]:
-            make_product(self.dataspace, name="Product3", version=version, primary_language="C")
+            latest = make_product(
+                self.dataspace, name="Product3", version=version, primary_language="C"
+            )
         make_product(self.dataspace, name="Product3", version="1.0")
         make_product(self.alternate_dataspace, name="Product3", version="2.0")
+        return latest
 
     def test_product_portfolio_list_view_locked_status(self):
         self.client.login(username="nexb_user", password="secret")
@@ -1936,46 +1965,51 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         make_product(self.dataspace, name="A&B<script>", version="2.0")
 
         response = self.client.get(url, {"q": "A&B<script>"})
-        self.assertContains(response, "q=A%26B%3Cscript%3E&amp;name=A%26B%3Cscript%3E&amp;parent=")
+        self.assertContains(response, "?name=A%26B%3Cscript%3E&amp;parent=")
+        self.assertContains(response, "&amp;_list_filters=q%3DA%2526B%253Cscript%253E")
         self.assertNotContains(response, "A&B<script>")
 
     def test_product_portfolio_list_versions_view(self):
         self.client.login(username="nexb_user", password="secret")
         url = resolve_url("product_portfolio:product_list_versions")
-        self.make_product3_versions()
+        latest = self.make_product3_versions()
+        data = {"name": "Product3", "parent": latest.uuid}
 
-        response = self.client.get(url, {"name": "Product3", "parent": self.product1.uuid})
+        response = self.client.get(url, data)
         versions = [product.version for product in response.context_data["products"]]
         self.assertEqual(["1.37.0", "1.35.15", "1.0"], versions)
         self.assertEqual(0, response.context_data["remaining_count"])
 
-        response = self.client.get(
-            url, {"name": "Product3", "parent": self.product1.uuid, "primary_language": "C"}
-        )
+        response = self.client.get(url, {**data, "_list_filters": "primary_language=C&page=2"})
         versions = [product.version for product in response.context_data["products"]]
         self.assertEqual(["1.37.0", "1.35.15"], versions)
 
-        with mock.patch.object(ProductListVersionsView, "limit", 2):
-            response = self.client.get(url, {"name": "Product3", "parent": self.product1.uuid})
-            versions = [product.version for product in response.context_data["products"]]
-            self.assertEqual(["1.37.0", "1.35.15"], versions)
-            self.assertContains(response, "Show 1 more version (1 remaining)")
-            self.assertContains(response, "offset=3")
+        # A version created since the list was loaded is not skipped
+        make_product(self.dataspace, name="Product3", version="14.0")
+        response = self.client.get(url, data)
+        versions = [product.version for product in response.context_data["products"]]
+        self.assertEqual(["14.0", "1.37.0", "1.35.15", "1.0"], versions)
 
-            response = self.client.get(
-                url, {"name": "Product3", "parent": self.product1.uuid, "offset": 3}
-            )
+        with mock.patch.object(ProductListVersionsView, "limit", 3):
+            response = self.client.get(url, data)
+            versions = [product.version for product in response.context_data["products"]]
+            self.assertEqual(["14.0", "1.37.0", "1.35.15"], versions)
+            self.assertContains(response, "Show 1 more version (1 remaining)")
+            self.assertContains(response, "page=2")
+
+            response = self.client.get(url, {**data, "page": 2})
             versions = [product.version for product in response.context_data["products"]]
             self.assertEqual(["1.0"], versions)
+            self.assertEqual(0, response.context_data["remaining_count"])
+
+            # Invalid pages fall back on the first or last page
+            for page, expected in [("x", "14.0"), ("9" * 5000, "14.0"), ("9" * 20, "1.0")]:
+                response = self.client.get(url, {**data, "page": page})
+                self.assertEqual(expected, response.context_data["products"][0].version)
 
         self.assertEqual(404, self.client.get(url).status_code)
         for parent in ["", "<script>"]:
             response = self.client.get(url, {"name": "Product3", "parent": parent})
-            self.assertEqual(404, response.status_code)
-        for offset in ["x", 0, "9" * 20, "9" * 5000]:
-            response = self.client.get(
-                url, {"name": "Product3", "parent": self.product1.uuid, "offset": offset}
-            )
             self.assertEqual(404, response.status_code)
 
     def test_product_portfolio_list_versions_view_same_sort_key(self):
@@ -1992,7 +2026,7 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         self.assertIn(parent, response.context_data["object_list"])
 
         url = resolve_url("product_portfolio:product_list_versions")
-        response = self.client.get(url, {"name": "Product3", "parent": self.product1.uuid})
+        response = self.client.get(url, {"name": "Product3", "parent": parent.uuid})
         versions = [product.version for product in response.context_data["products"]]
         self.assertEqual(["1.00"], versions)
 
@@ -2004,9 +2038,12 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         response = self.client.get(url, {"name": "Product3", "parent": self.product1.uuid})
         self.assertNotContains(response, "_list_filters")
 
-        data = {"name": "Product3", "parent": self.product1.uuid, "primary_language": "C"}
+        list_filters = "primary_language=C&sort=name&page=2"
+        data = {"name": "Product3", "parent": self.product1.uuid, "_list_filters": list_filters}
         response = self.client.get(url, data)
-        self.assertContains(response, '?_list_filters=primary_language%3DC">1.37.0</a>')
+        self.assertContains(
+            response, '?_list_filters=primary_language%3DC%26sort%3Dname%26page%3D2">1.37.0</a>'
+        )
 
     def test_product_portfolio_list_view_object_permissions(self):
         self.make_product3_versions()
@@ -2034,7 +2071,7 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         self.client.login(username="alternate_user", password="secret")
         response = self.client.get(url, {"name": "Product3", "parent": self.product1.uuid})
         versions = [product.version for product in response.context_data["products"]]
-        self.assertEqual(["1.0"], versions)
+        self.assertEqual(["2.0", "1.0"], versions)
 
         self.client.login(username="basic_user", password="secret")
         response = self.client.get(url, {"name": "Product3", "parent": self.product1.uuid})

@@ -456,7 +456,7 @@ def version_natural_sort_key(instance):
     return natural_sort_key(version_sort_key(instance.version))
 
 
-def natural_version_sort_key(field_name):
+def version_sort_key_expression(field_name):
     """Return a database expression sorting like `version_natural_sort_key` in "C" collation."""
     # Each number is zero-padded to 20 digits to compare numerically as text, and
     # prefixed with "\x01" to sort before any character, as an empty text part does

@@ -36,7 +36,7 @@
         <a class="text-body-tertiary text-decoration-none" href="{% inject_preserved_filters product_url %}" aria-label="No version">&ndash;</a>
       {% endif %}
       {% if not is_version_row and other_version_count > 0 %}
-        <button class="btn btn-sm rounded-pill py-0 px-2 fw-medium text-nowrap product-versions-toggle" type="button" aria-expanded="false" data-uuid="{{ product.uuid }}" hx-get="{% url 'product_portfolio:product_list_versions' %}?{% with filter_query=filter.get_query_no_sort %}{% if filter_query %}{{ filter_query }}&amp;{% endif %}{% endwith %}name={{ product.name|urlencode }}&amp;parent={{ product.uuid }}" hx-target="closest tr" hx-swap="afterend" hx-trigger="click once" hx-disabled-elt="this">
+        <button class="btn btn-sm rounded-pill py-0 px-2 fw-medium text-nowrap product-versions-toggle" type="button" aria-expanded="false" data-uuid="{{ product.uuid }}" hx-get="{% url 'product_portfolio:product_list_versions' %}?name={{ product.name|urlencode }}&amp;parent={{ product.uuid }}{% if preserved_filters %}&amp;{{ preserved_filters }}{% endif %}" hx-target="closest tr" hx-swap="afterend" hx-trigger="click once" hx-disabled-elt="this">
           +{{ other_version_count }} version{{ other_version_count|pluralize }}<i class="fas fa-chevron-down fa-xs ms-1" aria-hidden="true"></i>
         </button>
       {% endif %}
@@ -59,11 +59,11 @@
   <td>
     <div class="d-flex flex-wrap gap-1">
       {% if product.max_weighted_risk_score %}
-        <a class="text-decoration-none" href="{% inject_preserved_filters product_url %}#vulnerabilities" data-bs-toggle="tooltip" title="Highest vulnerability risk score">
+        <a class="text-decoration-none" href="{% inject_preserved_filters product_url %}#vulnerabilities" data-bs-toggle="tooltip" title="Highest weighted risk score">
           {% include 'vulnerabilities/includes/risk_score_badge.html' with risk_score=product.max_weighted_risk_score icon="fas fa-bug" only %}
         </a>
-      {% elif product.max_weighted_risk_score is not None %}
-        {# A weighted risk score of 0.0, from a purpose with no exposure #}
+      {% elif product.has_vulnerable_packages %}
+        {# Under the risk threshold, or a weighted risk score of 0.0 from a purpose with no exposure #}
         <a class="badge bg-secondary-subtle text-secondary-emphasis text-decoration-none" href="{% inject_preserved_filters product_url %}#vulnerabilities" data-bs-toggle="tooltip" title="Vulnerable packages">
           <i class="fas fa-bug" aria-hidden="true"></i>
         </a>
@@ -83,7 +83,7 @@
           <i class="fas fa-shield-halved" aria-hidden="true"></i> {{ product.policy_violation_count }}
         </a>
       {% endif %}
-      {% if product.productinventoryitem_count and product.max_weighted_risk_score is None and not product.license_error_count and not product.license_warning_count and not product.policy_violation_count %}
+      {% if product.productinventoryitem_count and not product.has_vulnerable_packages and not product.license_error_count and not product.license_warning_count and not product.policy_violation_count %}
         <span class="badge bg-success-subtle text-success-emphasis"><i class="fas fa-circle-check" aria-hidden="true"></i> OK</span>
       {% endif %}
     </div>
