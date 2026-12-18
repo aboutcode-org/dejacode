@@ -6,7 +6,9 @@
 # See https://aboutcode.org for more information about AboutCode FOSS projects.
 #
 
+import gzip
 import json
+import tracemalloc
 import uuid
 from operator import attrgetter
 from pathlib import Path
@@ -39,6 +41,7 @@ from component_catalog.models import Package
 from component_catalog.models import PackageAffectedByVulnerability
 from component_catalog.models import PackageAlreadyExistsWarning
 from component_catalog.models import Subcomponent
+from component_catalog.tests import make_download_response
 from component_catalog.tests import make_package
 from dejacode_toolkit import download
 from dejacode_toolkit.download import DataCollectionException
@@ -2437,23 +2440,13 @@ class ComponentCatalogModelsTestCase(TestCase):
 
         download_url = "http://domain.com/a%20b.zip;<params>?<query>#<fragment>"
 
-        default_max_length = download.CONTENT_MAX_LENGTH
-        download.CONTENT_MAX_LENGTH = 0
-
         expected_message = "Downloaded content too large (Max: 0\xa0bytes)."
-        mock_get.return_value = mock.Mock(
-            content=b"\x00", headers={"content-length": 300000000}, status_code=200
-        )
-        with self.assertRaisesMessage(DataCollectionException, expected_message):
-            collect_package_data(download_url)
+        mock_get.return_value = make_download_response(b"\x00", url=download_url)
+        with mock.patch("dejacode_toolkit.download.CONTENT_MAX_LENGTH", 0):
+            with self.assertRaisesMessage(DataCollectionException, expected_message):
+                collect_package_data(download_url)
 
-        download.CONTENT_MAX_LENGTH = default_max_length
-        mock_get.return_value = mock.Mock(
-            content=b"\x00",
-            headers={"content-length": 1},
-            status_code=200,
-            url=download_url,
-        )
+        mock_get.return_value = make_download_response(b"\x00", url=download_url)
         expected_data = {
             "download_url": download_url,
             "filename": "a b.zip",
@@ -2472,19 +2465,16 @@ class ComponentCatalogModelsTestCase(TestCase):
             "Exception Value: HTTPConnectionPool"
             "(host='mirror.centos.org', port=80): Read timed out."
         )
-        response = mock.MagicMock(headers={}, status_code=200)
-        type(response).content = mock.PropertyMock(
-            side_effect=requests.ConnectionError(expected_message)
-        )
+        response = make_download_response(b"\x00", url=download_url)
+        response.iter_content = mock.Mock(side_effect=requests.ConnectionError(expected_message))
         mock_get.return_value = response
         with self.assertRaisesMessage(DataCollectionException, expected_message):
             collect_package_data(download_url)
 
         headers = {
-            "content-length": 1,
             "content-disposition": 'attachment; filename="another_name.zip"',
         }
-        mock_get.return_value = mock.Mock(content=b"\x00", headers=headers, status_code=200)
+        mock_get.return_value = make_download_response(b"\x00", headers=headers)
         expected_data = {
             "download_url": download_url,
             "filename": "another_name.zip",
@@ -2499,14 +2489,38 @@ class ComponentCatalogModelsTestCase(TestCase):
         }
         self.assertEqual(expected_data, collect_package_data(download_url))
 
+    @mock.patch("dejacode_toolkit.download.CONTENT_MAX_LENGTH", 10)
+    @mock.patch("requests.get")
+    def test_collect_package_data_stops_reading_above_max_length(self, mock_get):
+        content = b"\x00" * 3 * 1024 * 1024
+        response = make_download_response(content)
+        mock_get.return_value = response
+
+        expected_message = "Downloaded content too large (Max: 10\xa0bytes)."
+        with self.assertRaisesMessage(DataCollectionException, expected_message):
+            collect_package_data("http://domain.com/a.zip")
+
+        self.assertLess(response.raw.tell(), len(content))
+        self.assertTrue(response.raw.closed)
+
+    @mock.patch("dejacode_toolkit.download.CONTENT_MAX_LENGTH", 16 * 1024 * 1024)
+    @mock.patch("requests.get")
+    def test_collect_package_data_limits_memory_of_compressed_content(self, mock_get):
+        content = gzip.compress(b"\x00" * 64 * 1024 * 1024)
+        headers = {"content-encoding": "gzip"}
+        mock_get.return_value = make_download_response(content, headers=headers)
+
+        tracemalloc.start()
+        self.addCleanup(tracemalloc.stop)
+        with self.assertRaisesMessage(DataCollectionException, "Downloaded content too large"):
+            collect_package_data("http://domain.com/a.zip")
+        _, peak_memory = tracemalloc.get_traced_memory()
+
+        self.assertLess(peak_memory, 8 * 1024 * 1024)
+
     @mock.patch("requests.get")
     def test_collect_package_data_user_agent(self, mock_get):
-        mock_get.return_value = mock.Mock(
-            content=b"\x00",
-            headers={"content-length": 1},
-            status_code=200,
-            url="http://domain.com/a.zip",
-        )
+        mock_get.return_value = make_download_response(b"\x00")
 
         collect_package_data("http://domain.com/a.zip")
         self.assertEqual(

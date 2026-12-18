@@ -6,6 +6,7 @@
 # See https://aboutcode.org for more information about AboutCode FOSS projects.
 #
 
+import hashlib
 from contextlib import suppress
 from pathlib import Path
 from urllib.parse import unquote
@@ -18,12 +19,8 @@ import requests
 from packageurl import PackageURL
 from packageurl.contrib import purl2url
 
-from dejacode_toolkit.utils import md5
-from dejacode_toolkit.utils import sha1
-from dejacode_toolkit.utils import sha256
-from dejacode_toolkit.utils import sha512
-
 CONTENT_MAX_LENGTH = 536870912  # 512 MB
+CONTENT_CHUNK_SIZE = 1048576  # 1 MB
 DEFAULT_TIMEOUT = 5
 
 # Some sites (e.g. crates.io) reject requests without an identifying User-Agent.
@@ -32,6 +29,31 @@ USER_AGENT = "DejaCode (https://github.com/aboutcode-org/dejacode)"
 
 class DataCollectionException(Exception):
     pass
+
+
+def read_content(response):
+    """Return the size and checksums of the response content, read in chunks up to the limit."""
+    hashers = {
+        "md5": hashlib.md5(usedforsecurity=False),
+        "sha1": hashlib.sha1(usedforsecurity=False),
+        "sha256": hashlib.sha256(),
+        "sha512": hashlib.sha512(),
+    }
+    size = 0
+
+    with response:
+        for chunk in response.iter_content(chunk_size=CONTENT_CHUNK_SIZE):
+            size += len(chunk)
+            # We cannot rely on the 'content-length' header as it is not always available.
+            if size > CONTENT_MAX_LENGTH:
+                raise DataCollectionException(
+                    f"Downloaded content too large (Max: {filesizeformat(CONTENT_MAX_LENGTH)})."
+                )
+            for hasher in hashers.values():
+                hasher.update(chunk)
+
+    checksums = {name: hasher.hexdigest() for name, hasher in hashers.items()}
+    return size, checksums
 
 
 def collect_package_data(url):
@@ -49,18 +71,11 @@ def collect_package_data(url):
     if "html" in content_type:
         raise DataCollectionException("Content not downloadable.")
 
-    # Since we use stream=True, exceptions may occur on accessing response.content
-    # for the first time.
+    # Since we use stream=True, exceptions may occur on reading the content.
     try:
-        size = int(len(response.content))
+        size, checksums = read_content(response)
     except requests.RequestException as e:
         raise DataCollectionException(e)
-
-    # We cannot rely on the 'content-length' header as it is not always available.
-    if size > CONTENT_MAX_LENGTH:
-        raise DataCollectionException(
-            f"Downloaded content too large (Max: {filesizeformat(CONTENT_MAX_LENGTH)})."
-        )
 
     content_disposition = response.headers.get("content-disposition", "")
     _, params = parse_header_parameters(content_disposition)
@@ -75,10 +90,7 @@ def collect_package_data(url):
         "download_url": url,
         "filename": filename,
         "size": size,
-        "md5": md5(response.content),
-        "sha1": sha1(response.content),
-        "sha256": sha256(response.content),
-        "sha512": sha512(response.content),
+        **checksums,
     }
 
     return package_data
