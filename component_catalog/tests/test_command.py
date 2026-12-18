@@ -6,12 +6,16 @@
 # See https://aboutcode.org for more information about AboutCode FOSS projects.
 #
 
+import zipfile
+from io import BytesIO
 from io import StringIO
+from unittest import mock
 
 from django.core import management
 from django.core.management.base import CommandError
 from django.test import TestCase
 
+from component_catalog.management.commands.collectcpes import Command as CollectCPEsCommand
 from component_catalog.models import Component
 from component_catalog.models import Package
 from dje.models import Dataspace
@@ -114,6 +118,33 @@ class ComponentCatalogManagementCommandsTestCase(TestCase):
 
         expected = "Error: the following arguments are required: dataspace, cpe_dictionary_location"
         self.assertEqual(expected, str(error.exception))
+
+    @staticmethod
+    def make_zip_content(filenames):
+        zip_buffer = BytesIO()
+        with zipfile.ZipFile(zip_buffer, "w") as zip_file:
+            for filename in filenames:
+                zip_file.writestr(filename, "<cpe-list/>")
+        return zip_buffer.getvalue()
+
+    @mock.patch("requests.get")
+    def test_collectcpes_load_cpe_from_url(self, mock_get):
+        url = "https://example.com/official-cpe-dictionary_v2.3.xml.zip"
+        invalid_filenames = [
+            [],
+            ["cpe-dictionary.txt"],
+            ["cpe-dictionary.xml", "readme.txt"],
+        ]
+        for filenames in invalid_filenames:
+            mock_get.return_value.content = self.make_zip_content(filenames)
+            with self.subTest(filenames=filenames):
+                with self.assertRaises(CommandError) as error:
+                    CollectCPEsCommand.load_cpe_from_url(url)
+                expected = "CPE dictionary .xml file not found in .zip"
+                self.assertEqual(expected, str(error.exception))
+
+        mock_get.return_value.content = self.make_zip_content(["cpe-dictionary.xml"])
+        self.assertEqual(b"<cpe-list/>", CollectCPEsCommand.load_cpe_from_url(url))
 
     def test_componentfrompackage_management_command(self):
         output = StringIO()

@@ -133,7 +133,7 @@ class Command(DataspacedCommand):
         zip_document = zipfile.ZipFile(io.BytesIO(response.content))
         namelist = zip_document.namelist()
 
-        if len(namelist) != 1 and not namelist[0].endswith("xml"):
+        if len(namelist) != 1 or not namelist[0].endswith("xml"):
             raise CommandError("CPE dictionary .xml file not found in .zip")
 
         xml_content = zip_document.read(name=namelist[0])
