@@ -6,6 +6,7 @@
 # See https://aboutcode.org for more information about AboutCode FOSS projects.
 #
 
+import io
 import random
 import re
 import string
@@ -23,6 +24,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import clear_url_caches
 
 from model_bakery import baker
+from urllib3.response import HTTPResponse
 
 User = get_user_model()
 
@@ -131,6 +133,16 @@ class MaxQueryMixin:
 
         with context:
             func(*args, **kwargs)
+
+
+def make_raw_response(content, status=200, headers=None):
+    """Return a streamed urllib3 response serving the given content, for test purposes."""
+    return HTTPResponse(
+        body=io.BytesIO(content),
+        headers=headers or {},
+        status=status,
+        preload_content=False,
+    )
 
 
 def wrap_as_temp_uploaded_file(file_path):

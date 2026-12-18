@@ -26,6 +26,7 @@ from dejacode_toolkit.utils import md5
 from dejacode_toolkit.utils import sha1
 from dje.copier import copy_object
 from dje.models import Dataspace
+from dje.tests import make_raw_response
 from dje.utils import class_wrap
 from dje.utils import clone_related_objects
 from dje.utils import database_re_escape
@@ -531,6 +532,30 @@ class DJEUtilsTestCase(TestCase):
         mock_head.return_value = mock.Mock(status_code=403)
         mock_get.return_value = mock.Mock(status_code=200)
         self.assertTrue(is_available(url))
+
+    @mock.patch("requests.adapters.HTTPAdapter.send", autospec=True)
+    def test_utils_is_available_does_not_download_the_content(self, mock_send):
+        raw_responses = []
+
+        def send(adapter, request, **kwargs):
+            if request.method == "HEAD":
+                status, headers = 405, {}
+            elif request.url.endswith("/a.zip"):
+                status, headers = 302, {"location": "/b.zip"}
+            else:
+                status, headers = 200, {}
+            raw = make_raw_response(b"\x00" * 1024, status=status, headers=headers)
+            raw_responses.append(raw)
+            return adapter.build_response(request, raw)
+
+        mock_send.side_effect = send
+        self.assertTrue(is_available("http://domain.com/a.zip"))
+
+        self.assertEqual([405, 302, 200], [raw.status for raw in raw_responses])
+        for raw_response in raw_responses:
+            self.assertEqual(0, raw_response.tell())
+            self.assertTrue(raw_response.closed)
+        self.assertEqual(5, mock_send.call_args.kwargs["timeout"])
 
     def test_utils_get_zipfile(self):
         files = [

@@ -31,6 +31,12 @@ class DataCollectionException(Exception):
     pass
 
 
+def close_redirect_response(response, **kwargs):
+    """Close a redirect response, as requests reads its whole content before following it."""
+    if response.is_redirect:
+        response.close()
+
+
 def read_content(response):
     """Return the size and checksums of the response content, read in chunks up to the limit."""
     hashers = {
@@ -60,7 +66,13 @@ def collect_package_data(url):
     headers = {"User-Agent": USER_AGENT}
 
     try:
-        response = requests.get(url, headers=headers, timeout=DEFAULT_TIMEOUT, stream=True)
+        response = requests.get(
+            url,
+            headers=headers,
+            timeout=DEFAULT_TIMEOUT,
+            stream=True,
+            hooks={"response": close_redirect_response},
+        )
     except (TimeoutError, requests.RequestException) as e:
         raise DataCollectionException(e)
 
