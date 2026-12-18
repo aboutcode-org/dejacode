@@ -79,7 +79,11 @@ class ScanCodeIOTestCase(TestCase):
             "https://okurl2.com": mock.Mock(status_code=200),
             "http://private_url.com": mock.Mock(status_code=404),
         }
-        mock_request_head.side_effect = lambda arg, allow_redirects: uris[arg]
+
+        def head(url, **kwargs):
+            return uris[url]
+
+        mock_request_head.side_effect = head
         scancodeio_submit_scan(list(uris.keys()), user_uuid, dataspace_uuid)
 
         expected = [
