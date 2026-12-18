@@ -34,6 +34,7 @@ from component_catalog.models import ComponentType
 from component_catalog.models import Package
 from component_catalog.models import PackageAssignedLicense
 from component_catalog.models import Subcomponent
+from component_catalog.tests import make_download_response
 from component_catalog.tests import make_package
 from dje.copier import copy_object
 from dje.filters import DataspaceFilter
@@ -2495,12 +2496,7 @@ class PackageDataCollectionTestCase(TransactionTestCase):
             "dje-externalreference-content_type-object_id-INITIAL_FORMS": 0,
         }
 
-        mock_get.return_value = mock.Mock(
-            content=b"\x00",
-            headers={"content-length": 1},
-            status_code=200,
-            url="http://domain.com/a.zip",
-        )
+        mock_get.return_value = make_download_response(b"\x00")
 
         response = self.client.post(add_url, data, follow=True)
         expected = (
