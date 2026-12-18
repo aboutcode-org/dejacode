@@ -6,14 +6,12 @@
 # See https://aboutcode.org for more information about AboutCode FOSS projects.
 #
 
-import io
-
 import requests
 from requests.structures import CaseInsensitiveDict
-from urllib3.response import HTTPResponse
 
 from component_catalog.models import Component
 from component_catalog.models import Package
+from dje.tests import make_raw_response
 from dje.tests import make_string
 from vulnerabilities.tests import make_vulnerability
 
@@ -41,7 +39,7 @@ def make_download_response(content, headers=None, url="http://domain.com/a.zip")
     response.status_code = 200
     response.headers = CaseInsensitiveDict(headers)
     response.url = url
-    response.raw = HTTPResponse(body=io.BytesIO(content), headers=headers, preload_content=False)
+    response.raw = make_raw_response(content, headers=headers)
     return response
 
 
