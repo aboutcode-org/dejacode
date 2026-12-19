@@ -1,0 +1,102 @@
+{% load inject_preserved_filters naturaltime_short from dje_tags %}
+{% with product_url=product.get_absolute_url %}
+<tr{% if is_version_row %} class="product-version-row" data-parent-uuid="{{ parent_uuid }}"{% endif %}>
+  <th scope="row">
+    <input name="checkbox-for-selection" value="{{ product.uuid }}" data-version="{{ product.version }}" type="checkbox" aria-label="Select row">
+  </th>
+  <th scope="row"{% if is_version_row %} class="fw-normal"{% endif %}>
+    {% if request.user.is_authenticated and product.request_count %}
+      <a href="{% inject_preserved_filters product_url %}#activity" class="r-link float-end" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Request view"><span class="badge text-bg-request">R</span></a>
+    {% endif %}
+    {% if is_version_row %}
+      <span class="text-body-secondary ps-2">
+        <i class="fas fa-turn-up fa-rotate-90 fa-xs me-2" aria-hidden="true"></i>{{ product.name }}
+      </span>
+    {% else %}
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <strong>
+          <a href="{% inject_preserved_filters product_url %}">{{ product.name }}</a>
+        </strong>
+        {% if product.matching_version_count > 1 %}
+          <button class="btn btn-sm btn-outline-secondary py-0 text-nowrap product-versions-toggle" type="button" aria-expanded="false" data-uuid="{{ product.uuid }}" hx-get="{% url 'product_portfolio:product_list_versions' %}?name={{ product.name|urlencode }}&amp;parent={{ product.uuid }}{% if preserved_filters %}&amp;{{ preserved_filters }}{% endif %}" hx-target="closest tr" hx-swap="afterend" hx-trigger="click once" hx-disabled-elt="this">
+            <i class="fas fa-chevron-down fa-xs me-1" aria-hidden="true"></i>{{ product.matching_version_count }} versions
+          </button>
+        {% endif %}
+      </div>
+      {% if product.owner or product.keywords %}
+        <div class="d-flex flex-wrap align-items-center gap-1 small fw-normal text-body-secondary mt-1">
+          {% if product.owner %}
+            <span class="me-1"><i class="fas fa-building fa-xs me-1" aria-hidden="true"></i>{{ product.owner }}</span>
+          {% endif %}
+          {% for keyword in product.keywords %}
+            <span class="badge bg-body-tertiary text-body-emphasis border fw-normal">{{ keyword }}</span>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endif %}
+  </th>
+  <td>
+    {% if product.version %}
+      <a href="{% inject_preserved_filters product_url %}">{{ product.version }}</a>
+    {% else %}
+      <a class="text-body-tertiary text-decoration-none" href="{% inject_preserved_filters product_url %}" aria-label="No version">&ndash;</a>
+    {% endif %}
+  </td>
+  <td>
+    {% if dataspace.show_usage_policy_in_user_views %}
+      {{ product.get_license_expression_linked_with_policy|default_if_none:"" }}
+    {% else %}
+      {{ product.license_expression_linked|default_if_none:"" }}
+    {% endif %}
+  </td>
+  <td>
+    {% if product.configuration_status %}
+      <span class="badge d-inline-flex align-items-center gap-1 bg-body-tertiary text-body-emphasis border fw-normal"{% if product.is_locked %} data-bs-toggle="tooltip" title="Inventory is locked"{% endif %}>
+        {% if product.is_locked %}<i class="fas fa-lock fa-xs text-body-secondary h-auto w-auto" aria-hidden="true"></i>{% endif %}{{ product.configuration_status }}
+      </span>
+    {% endif %}
+  </td>
+  <td>
+    <div class="d-flex flex-wrap gap-1">
+      {% if product.max_weighted_risk_score %}
+        <a class="text-decoration-none" href="{% inject_preserved_filters product_url %}#vulnerabilities" data-bs-toggle="tooltip" title="Highest weighted risk score">
+          {% include 'vulnerabilities/includes/risk_score_badge.html' with risk_score=product.max_weighted_risk_score icon="fas fa-bug" only %}
+        </a>
+      {% elif product.has_vulnerable_packages %}
+        {# Under the risk threshold, or a weighted risk score of 0.0 from a purpose with no exposure #}
+        <a class="badge bg-secondary-subtle text-secondary-emphasis text-decoration-none" href="{% inject_preserved_filters product_url %}#vulnerabilities" data-bs-toggle="tooltip" title="Vulnerable packages">
+          <i class="fas fa-bug" aria-hidden="true"></i>
+        </a>
+      {% endif %}
+      {% if product.license_error_count %}
+        <a class="badge bg-danger-subtle text-danger-emphasis text-decoration-none" href="{% inject_preserved_filters product_url %}#compliance" data-bs-toggle="tooltip" title="{{ product.license_error_count }} license{{ product.license_error_count|pluralize }} with a compliance error">
+          <i class="fas fa-scale-balanced" aria-hidden="true"></i> {{ product.license_error_count }}
+        </a>
+      {% endif %}
+      {% if product.license_warning_count %}
+        <a class="badge bg-warning-subtle text-warning-emphasis text-decoration-none" href="{% inject_preserved_filters product_url %}#compliance" data-bs-toggle="tooltip" title="{{ product.license_warning_count }} license{{ product.license_warning_count|pluralize }} with a compliance warning">
+          <i class="fas fa-scale-balanced" aria-hidden="true"></i> {{ product.license_warning_count }}
+        </a>
+      {% endif %}
+      {% if product.policy_violation_count %}
+        <a class="badge bg-danger-subtle text-danger-emphasis text-decoration-none" href="{% inject_preserved_filters product_url %}#compliance" data-bs-toggle="tooltip" title="{{ product.policy_violation_count }} policy rule{{ product.policy_violation_count|pluralize }} triggered">
+          <i class="fas fa-shield-halved" aria-hidden="true"></i> {{ product.policy_violation_count }}
+        </a>
+      {% endif %}
+      {% if product.productinventoryitem_count and not product.has_vulnerable_packages and not product.license_error_count and not product.license_warning_count and not product.policy_violation_count %}
+        <span class="badge bg-success-subtle text-success-emphasis"><i class="fas fa-circle-check" aria-hidden="true"></i> OK</span>
+      {% endif %}
+    </div>
+  </td>
+  <td>
+    {% if product.productinventoryitem_count %}
+      <a href="{% inject_preserved_filters product_url %}#inventory">{{ product.productinventoryitem_count }}</a>
+    {% else %}
+      0
+    {% endif %}
+  </td>
+  {% with modified_date=product.last_modified|default:product.last_modified_date %}
+    <td class="text-nowrap" title="{{ modified_date }}">{{ modified_date|naturaltime_short }}</td>
+  {% endwith %}
+</tr>
+{% endwith %}

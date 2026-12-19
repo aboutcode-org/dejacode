@@ -57,6 +57,7 @@ from dje.models import HistoryFieldsMixin
 from dje.models import ProductSecuredQuerySet
 from dje.models import ReferenceNotesMixin
 from dje.models import colored_icon_mixin_factory
+from dje.utils import version_sort_key_expression
 from dje.validators import generic_uri_validator
 from dje.validators import validate_url_segment
 from dje.validators import validate_version
@@ -269,6 +270,47 @@ class ProductQuerySet(DataspacedQuerySet):
             ),
         )
 
+    def with_product_list_counts(self):
+        """Annotate the inventory count, highest weighted risk score and license alert counts."""
+        # Packages under the risk threshold are excluded, as in the vulnerabilities tab.
+        above_risk_threshold = ProductPackage.objects.filter(
+            weighted_risk_score__gte=Coalesce(
+                OuterRef("risk_threshold"), Value(0), output_field=DecimalField()
+            )
+        )
+        # Subqueries: joins on the inventory, packages and licenses would multiply the rows.
+        # Unlike `with_license_compliance_counts`, whose joins are faster in the grouped
+        # compliance queries, where these subqueries run once per joined row.
+        return self.with_risk_threshold().annotate(
+            productinventoryitem_count=Coalesce(
+                product_subquery(ProductInventoryItem.objects.all(), Count("pk")), 0
+            ),
+            max_weighted_risk_score=product_subquery(
+                above_risk_threshold, Max("weighted_risk_score")
+            ),
+            license_error_count=license_alert_count("error"),
+            license_warning_count=license_alert_count("warning"),
+        )
+
+
+def product_subquery(queryset, aggregate):
+    """Return the `aggregate` of `queryset` for the outer product, as a subquery."""
+    return Subquery(
+        queryset.filter(product=OuterRef("pk"))
+        .order_by()
+        .values("product")
+        .annotate(value=aggregate)
+        .values("value")
+    )
+
+
+def license_alert_count(compliance_alert):
+    product_packages = ProductPackage.objects.filter(
+        licenses__usage_policy__compliance_alert=compliance_alert
+    )
+    count = Count("licenses", distinct=True)
+    return Coalesce(product_subquery(product_packages, count), 0)
+
 
 class ProductSecuredManager(DataspacedManager):
     """
@@ -430,6 +472,13 @@ class Product(
         through="ProductAffectedByVulnerability",
         related_name="affected_%(class)ss",
         help_text=_("Vulnerabilities directly affecting this product."),
+    )
+
+    version_sort_key = models.GeneratedField(
+        expression=version_sort_key_expression("version"),
+        output_field=models.TextField(db_collation="C"),
+        db_persist=True,
+        help_text=_("Computed from the version, to sort versions in natural order."),
     )
 
     objects = ProductSecuredManager.from_queryset(ProductQuerySet)()

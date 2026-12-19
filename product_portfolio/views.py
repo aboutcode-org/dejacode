@@ -28,6 +28,8 @@ from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count
 from django.db.models import F
+from django.db.models import Max
+from django.db.models import Min
 from django.db.models import OuterRef
 from django.db.models import Prefetch
 from django.db.models import Q
@@ -40,6 +42,7 @@ from django.http import FileResponse
 from django.http import Http404
 from django.http import HttpResponse
 from django.http import JsonResponse
+from django.http import QueryDict
 from django.shortcuts import get_object_or_404
 from django.shortcuts import redirect
 from django.shortcuts import render
@@ -51,6 +54,7 @@ from django.utils.html import format_html
 from django.utils.html import format_html_join
 from django.utils.html import mark_safe
 from django.utils.translation import gettext_lazy as _
+from django.utils.translation import ngettext
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 from django.views.decorators.http import require_POST
@@ -87,6 +91,7 @@ from dje.templatetags.dje_tags import urlize_target_blank
 from dje.utils import chunked
 from dje.utils import get_help_text
 from dje.utils import get_object_compare_diff
+from dje.utils import get_preserved_filters
 from dje.utils import get_safe_referer
 from dje.utils import group_by_simple
 from dje.utils import is_uuid4
@@ -121,6 +126,7 @@ from product_portfolio.filters import CodebaseResourceFilterSet
 from product_portfolio.filters import DependencyFilterSet
 from product_portfolio.filters import ProductComponentFilterSet
 from product_portfolio.filters import ProductFilterSet
+from product_portfolio.filters import ProductListFilterSet
 from product_portfolio.filters import ProductPackageFilterSet
 from product_portfolio.forms import AttributionConfigurationForm
 from product_portfolio.forms import BaseProductRelationshipInlineFormSet
@@ -202,61 +208,122 @@ class BaseProductViewMixin:
         )
 
 
+def get_product_list_queryset(user):
+    """Return the products the `user` can view, as listed in the product list."""
+    return Product.objects.get_queryset(
+        user=user,
+        perms="view_product",
+    ).with_has_vulnerable_packages()
+
+
+def with_product_list_row_data(queryset):
+    """Add the data displayed in a row of the product list."""
+    return (
+        queryset.select_related(
+            "owner",
+            "configuration_status",
+        )
+        .prefetch_related(
+            "licenses__usage_policy",
+        )
+        .with_policy_violation_count()
+        .with_product_list_counts()
+    )
+
+
 class ProductListView(
     LoginRequiredMixin,
     DataspacedFilterView,
 ):
     model = Product
-    filterset_class = ProductFilterSet
+    filterset_class = ProductListFilterSet
     template_name = "product_portfolio/product_list.html"
     template_list_table = "product_portfolio/tables/product_list_table.html"
     put_results_in_session = False
-    group_name_version = True
     table_headers = (
-        Header("name", "Product name", filter="is_vulnerable"),
+        Header("name", "Product name"),
         Header("version", "Version"),
-        Header("license_expression", "License", filter="licenses"),
-        Header("primary_language", "Language", filter="primary_language"),
-        Header("owner", "Owner"),
-        Header("configuration_status", "Status", filter="configuration_status"),
+        Header("license_expression", "License"),
+        Header("configuration_status", "Status"),
+        Header(
+            "health",
+            "Health",
+            help_text=(
+                "Highest weighted risk score, licenses with compliance alerts, "
+                "policy rules triggered"
+            ),
+        ),
         Header("productinventoryitem_count", "Inventory", help_text="Inventory count"),
-        Header("keywords", "Keywords", filter="keywords"),
+        Header("last_modified_date", "Modified"),
     )
+    product_ordering = {
+        "name": ["name"],
+        "-name": ["-name"],
+        "last_modified_date": ["last_modified", "name"],
+        "-last_modified_date": ["-last_modified", "name"],
+    }
 
     def get_queryset(self):
-        return (
-            self.model.objects.get_queryset(
-                user=self.request.user,
-                perms="view_product",
-            )
-            .only(
-                "uuid",
-                "name",
-                "version",
-                "license_expression",
-                "owner",
-                "primary_language",
-                "keywords",
-                "configuration_status",
-                "request_count",
-                "dataspace",
-            )
-            .select_related(
-                "owner",
-                "configuration_status",
-            )
-            .prefetch_related(
-                "licenses__usage_policy",
-            )
+        return get_product_list_queryset(self.request.user)
+
+    def get_product_groups(self, queryset):
+        """Return the product names in the list order, with their matching versions data."""
+        groups = (
+            queryset.order_by()
+            .values("name")
             .annotate(
-                productinventoryitem_count=Count("productinventoryitem", distinct=True),
-            )
-            .with_has_vulnerable_packages()
-            .order_by(
-                "name",
-                "version",
+                matching_version_count=Count("id", distinct=True),
+                last_modified=Max("last_modified_date"),
             )
         )
+        sort = self.filterset.is_bound and self.filterset.form.cleaned_data.get("sort")
+        if sort:
+            return groups.order_by(*self.product_ordering[sort[0]])
+
+        # Without a requested sort, the search relevance set by the `q` filter comes first.
+        search_annotations = queryset.query.annotations
+        if "match_order" in search_annotations:
+            return groups.annotate(best_match_order=Min("match_order")).order_by(
+                "best_match_order", "name"
+            )
+        if "rank" in search_annotations:
+            return groups.annotate(best_rank=Max("rank")).order_by("-best_rank", "name")
+        return groups.order_by("name")
+
+    def paginate_queryset(self, queryset, page_size):
+        """Paginate on product names: one row per product, showing its latest matching version."""
+        products = self.get_product_groups(queryset)
+        paginator, page, page_products, is_paginated = super().paginate_queryset(
+            products, page_size
+        )
+
+        names = [product["name"] for product in page_products]
+        latest_versions = (
+            queryset.filter(name__in=names)
+            .order_by("name", "-version_sort_key", "id")
+            .distinct("name")
+            .values("id")
+        )
+        latest_products = with_product_list_row_data(
+            self.get_queryset().filter(id__in=latest_versions)
+        )
+        latest_product_by_name = {product.name: product for product in latest_products}
+
+        rows = []
+        for product in page_products:
+            latest_product = latest_product_by_name[product["name"]]
+            latest_product.matching_version_count = product["matching_version_count"]
+            # The modified date of the product is the latest among its matching versions.
+            latest_product.last_modified = product["last_modified"]
+            rows.append(latest_product)
+
+        return paginator, page, rows, is_paginated
+
+    def get_context_data(self, **kwargs):
+        context_data = super().get_context_data(**kwargs)
+        product_count = context_data["paginator"].count
+        context_data["results_label"] = ngettext("product", "products", product_count)
+        return context_data
 
     def get_extra_add_urls(self):
         extra_add_urls = super().get_extra_add_urls()
@@ -285,6 +352,54 @@ class ProductListView(
             )
 
         return extra_add_urls
+
+
+class ProductListVersionsView(
+    LoginRequiredMixin,
+    TemplateView,
+):
+    """HTMX partial: the other matching versions of a product in the product list."""
+
+    template_name = "product_portfolio/tables/product_list_versions.html"
+    limit = 20
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        name = self.request.GET.get("name")
+        parent_uuid = self.request.GET.get("parent")
+        if not name or not is_uuid4(parent_uuid):
+            raise Http404
+
+        product_qs = get_product_list_queryset(self.request.user)
+        filterset = ProductListFilterSet(
+            QueryDict(self.request.GET.get("_list_filters", "")),
+            queryset=product_qs.filter(name=name),
+            dataspace=self.request.user.dataspace,
+        )
+        # The parent is excluded, not skipped: a version created since the list
+        # was loaded can be the latest one.
+        other_versions = product_qs.filter(id__in=filterset.qs.values("id")).exclude(
+            uuid=parent_uuid
+        )
+        products = with_product_list_row_data(other_versions).order_by("-version_sort_key", "id")
+        page = Paginator(products, self.limit).get_page(self.request.GET.get("page"))
+
+        remaining_count = page.paginator.count - page.end_index()
+        load_more_query = self.request.GET.copy()
+        load_more_query["page"] = page.number + 1
+        context.update(
+            {
+                "products": page.object_list,
+                "dataspace": self.request.user.dataspace,
+                "opts": Product._meta,
+                "preserved_filters": get_preserved_filters(self.request, Product),
+                "parent_uuid": parent_uuid,
+                "remaining_count": remaining_count,
+                "next_count": min(remaining_count, self.limit),
+                "load_more_query": load_more_query.urlencode(),
+            }
+        )
+        return context
 
 
 class ProductDetailsView(

@@ -26,6 +26,7 @@ from product_portfolio.views import ProductExportCycloneDXBOMView
 from product_portfolio.views import ProductExportOpenVEXView
 from product_portfolio.views import ProductExportSPDXDocumentView
 from product_portfolio.views import ProductLicenseComplianceExportView
+from product_portfolio.views import ProductListVersionsView
 from product_portfolio.views import ProductListView
 from product_portfolio.views import ProductSecurityComplianceExportView
 from product_portfolio.views import ProductSendAboutFilesView
@@ -114,6 +115,11 @@ urlpatterns = [
         "compare/<uuid:left_uuid>/<uuid:right_uuid>/",
         ProductTreeComparisonView.as_view(),
         name="product_tree_comparison",
+    ),
+    path(
+        "versions/",
+        ProductListVersionsView.as_view(),
+        name="product_list_versions",
     ),
     path(
         "edit/<str:relation_type>/<uuid:relation_uuid>/",

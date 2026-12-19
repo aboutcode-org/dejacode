@@ -6,6 +6,9 @@
     {% else %}bg-secondary-subtle text-secondary-emphasis
     {% endif %}
   ">
+    {% if icon %}
+      <i class="{{ icon }}" aria-hidden="true"></i>
+    {% endif %}
     {% if label %}
       {{ label }}
     {% endif %}

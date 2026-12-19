@@ -6,6 +6,7 @@
 # See https://aboutcode.org for more information about AboutCode FOSS projects.
 #
 
+import datetime
 import io
 import json
 from unittest import mock
@@ -63,6 +64,7 @@ from product_portfolio.tests import make_product_dependency
 from product_portfolio.tests import make_product_package
 from product_portfolio.tests import make_product_status
 from product_portfolio.views import ManageComponentGridView
+from product_portfolio.views import ProductListVersionsView
 from product_portfolio.views import ProductTabInventoryView
 from vulnerabilities.models import VulnerabilityAnalysis
 from vulnerabilities.tests import make_vulnerability
@@ -1586,7 +1588,8 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
 
         response = self.client.get(resolve_url("product_portfolio:product_list"))
         expected = f"""
-        <a href="{self.product1.get_absolute_url()}#activity" class="r-link">
+        <a href="{self.product1.get_absolute_url()}#activity" class="r-link float-end"
+           data-bs-toggle="tooltip" data-bs-placement="bottom" title="Request view">
             <span class="badge text-bg-request">R</span>
         </a>"""
         self.assertContains(response, expected, html=True)
@@ -1690,6 +1693,391 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         self.assertContains(response, expected, html=True)
         product1 = response.context_data["object_list"][0]
         self.assertEqual(2, product1.productinventoryitem_count)
+
+    def test_product_portfolio_list_view_health(self):
+        self.client.login(username="nexb_user", password="secret")
+        url = resolve_url("product_portfolio:product_list")
+        product_url = self.product1.get_absolute_url()
+
+        # An empty inventory was never analyzed: no health badge
+        response = self.client.get(url)
+        self.assertNotContains(response, "</i> OK</span>")
+
+        ProductComponent.objects.create(
+            product=self.product1, component=self.component1, dataspace=self.dataspace
+        )
+        response = self.client.get(url)
+        self.assertContains(response, "</i> OK</span>", count=1)
+
+        # Vulnerable packages under the risk threshold are not OK
+        self.product2.update(vulnerabilities_risk_threshold=8)
+        ProductPackage.objects.create(
+            product=self.product2,
+            package=make_package(self.dataspace, risk_score=5),
+            dataspace=self.dataspace,
+        )
+        response = self.client.get(url)
+        self.assertContains(response, "</i> OK</span>", count=1)
+        self.assertContains(response, 'title="Vulnerable packages"', count=1)
+
+        owner = Owner.objects.create(name="Owner", dataspace=self.dataspace)
+        license_content_type = ContentType.objects.get_for_model(License)
+        for compliance_alert in [UsagePolicy.Compliance.ERROR, UsagePolicy.Compliance.WARNING]:
+            usage_policy = UsagePolicy.objects.create(
+                label=compliance_alert,
+                icon="icon",
+                content_type=license_content_type,
+                compliance_alert=compliance_alert,
+                dataspace=self.dataspace,
+            )
+            license = License.objects.create(
+                key=compliance_alert,
+                name=compliance_alert,
+                short_name=compliance_alert,
+                owner=owner,
+                usage_policy=usage_policy,
+                dataspace=self.dataspace,
+            )
+            ProductPackage.objects.create(
+                product=self.product1,
+                package=make_package(self.dataspace, risk_score=7.5),
+                license_expression=license.key,
+                dataspace=self.dataspace,
+            )
+        ProductPolicyViolation.objects.create(
+            product=self.product1,
+            rule_type="usage_policy_error",
+            violation_count=3,
+            dataspace=self.dataspace,
+        )
+
+        response = self.client.get(url)
+        product1 = response.context_data["object_list"][0]
+        self.assertEqual(7.5, product1.max_weighted_risk_score)
+        self.assertEqual(1, product1.license_error_count)
+        self.assertEqual(1, product1.license_warning_count)
+        self.assertEqual(1, product1.policy_violation_count)
+        self.assertContains(response, f'href="{product_url}#vulnerabilities"')
+        expected = (
+            '<span class="badge bg-warning-subtle text-warning-emphasis">'
+            '<i class="fas fa-bug" aria-hidden="true"></i> 7.5</span>'
+        )
+        self.assertContains(response, expected, html=True)
+        self.assertContains(
+            response,
+            f'href="{product_url}#compliance" data-bs-toggle="tooltip"'
+            ' title="1 license with a compliance error"',
+        )
+        self.assertContains(
+            response,
+            f'href="{product_url}#compliance" data-bs-toggle="tooltip"'
+            ' title="1 license with a compliance warning"',
+        )
+        self.assertContains(
+            response,
+            f'href="{product_url}#compliance" data-bs-toggle="tooltip"'
+            ' title="1 policy rule triggered"',
+        )
+        self.assertNotContains(response, "</i> OK</span>")
+
+        # Packages under the product risk threshold are not counted
+        self.product1.update(vulnerabilities_risk_threshold=8)
+        response = self.client.get(url)
+        self.assertIsNone(response.context_data["object_list"][0].max_weighted_risk_score)
+        self.assertContains(
+            response,
+            f'href="{product_url}#vulnerabilities" data-bs-toggle="tooltip"'
+            ' title="Vulnerable packages"',
+        )
+
+        self.product1.update(vulnerabilities_risk_threshold=7.5)
+        response = self.client.get(url)
+        self.assertEqual(7.5, response.context_data["object_list"][0].max_weighted_risk_score)
+
+        # A purpose without exposure weights the risk score to 0.0
+        self.product1.update(vulnerabilities_risk_threshold=None)
+        ProductPackage.objects.filter(product=self.product1).update(weighted_risk_score=0)
+        response = self.client.get(url)
+        self.assertContains(
+            response,
+            f'href="{product_url}#vulnerabilities" data-bs-toggle="tooltip"'
+            ' title="Vulnerable packages"',
+        )
+
+    def test_product_portfolio_list_view_filter_bar(self):
+        self.client.login(username="nexb_user", password="secret")
+        url = resolve_url("product_portfolio:product_list")
+        ProductStatus.objects.create(label="Released", dataspace=self.dataspace)
+
+        response = self.client.get(url)
+        for label in ["Status", "License", "Keyword", "Language"]:
+            self.assertContains(response, f'data-filter-label="{label}"')
+        self.assertContains(response, '<span class="opacity-75">Vulnerabilities:</span> All')
+        self.assertContains(response, 'data-style="btn btn-sm btn-outline-dark"', count=4)
+        self.assertNotContains(response, "Clear filters")
+
+        response = self.client.get(url, {"configuration_status": "Released"})
+        self.assertContains(response, 'data-style="btn btn-sm btn-outline-dark active"', count=1)
+        self.assertContains(response, f'<a class="ms-auto small" href="{url}">Clear filters</a>')
+
+    def test_product_portfolio_list_view_search_relevance_order(self):
+        self.client.login(username="nexb_user", password="secret")
+        url = resolve_url("product_portfolio:product_list")
+        exact_match = make_product(self.dataspace, name="log")
+        contains_match = make_product(self.dataspace, name="catalog")
+
+        response = self.client.get(url, {"q": "log"})
+        self.assertEqual([exact_match, contains_match], response.context_data["object_list"])
+
+        response = self.client.get(url, {"q": "log", "sort": "name"})
+        self.assertEqual([contains_match, exact_match], response.context_data["object_list"])
+
+        # Without a containment match, the search falls back on the rank
+        best_rank = make_product(self.dataspace, name="Tracer logger", version="logger")
+        other_rank = make_product(self.dataspace, name="Alpha", version="logger")
+        response = self.client.get(url, {"q": "loggers"})
+        self.assertEqual([best_rank, other_rank], response.context_data["object_list"])
+
+    def test_product_portfolio_list_view_modified_date_of_versions(self):
+        self.client.login(username="nexb_user", password="secret")
+        url = resolve_url("product_portfolio:product_list")
+        latest_version = make_product(self.dataspace, name="Product3", version="2.0")
+        recently_modified = make_product(self.dataspace, name="Product3", version="1.0")
+        Product.unsecured_objects.filter(pk=latest_version.pk).update(
+            last_modified_date=recently_modified.last_modified_date - datetime.timedelta(days=365)
+        )
+
+        response = self.client.get(url, {"sort": "-last_modified_date"})
+        product3 = response.context_data["object_list"][0]
+        self.assertEqual("2.0", product3.version)
+        self.assertEqual(recently_modified.last_modified_date, product3.last_modified)
+
+    def test_product_portfolio_list_view_num_queries(self):
+        self.client.login(username="nexb_user", password="secret")
+        self.make_product3_versions()
+
+        with self.assertMaxQueries(13):
+            self.client.get(resolve_url("product_portfolio:product_list"))
+
+        url = resolve_url("product_portfolio:product_list_versions")
+        with self.assertMaxQueries(6):
+            self.client.get(url, {"name": "Product3", "parent": self.product1.uuid})
+
+    def make_product3_versions(self):
+        """Return the latest version, displayed in the product list row."""
+        for version in ["1.35.15", "1.37.0", "13.3.3-build180"]:
+            latest = make_product(
+                self.dataspace, name="Product3", version=version, primary_language="C"
+            )
+        make_product(self.dataspace, name="Product3", version="1.0")
+        make_product(self.alternate_dataspace, name="Product3", version="2.0")
+        return latest
+
+    def test_product_portfolio_list_view_locked_status(self):
+        self.client.login(username="nexb_user", password="secret")
+        url = resolve_url("product_portfolio:product_list")
+        status = ProductStatus.objects.create(label="Released", dataspace=self.dataspace)
+        self.product1.update(configuration_status=status)
+
+        response = self.client.get(url)
+        expected = (
+            '<span class="badge d-inline-flex align-items-center gap-1 bg-body-tertiary'
+            ' text-body-emphasis border fw-normal">Released</span>'
+        )
+        self.assertContains(response, expected, html=True)
+        self.assertNotContains(response, "Inventory is locked")
+
+        status.is_locked = True
+        status.save()
+        response = self.client.get(url)
+        self.assertContains(response, 'title="Inventory is locked"')
+        expected = (
+            '<span class="badge d-inline-flex align-items-center gap-1 bg-body-tertiary'
+            ' text-body-emphasis border fw-normal"'
+            ' data-bs-toggle="tooltip" title="Inventory is locked">'
+            '<i class="fas fa-lock fa-xs text-body-secondary h-auto w-auto" aria-hidden="true">'
+            "</i>Released"
+            "</span>"
+        )
+        self.assertContains(response, expected, html=True)
+
+    def test_product_portfolio_list_view_filter_breadcrumbs(self):
+        self.client.login(username="nexb_user", password="secret")
+        url = resolve_url("product_portfolio:product_list")
+        status = ProductStatus.objects.create(label="Released", dataspace=self.dataspace)
+
+        response = self.client.get(
+            url, {"configuration_status": status.label, "is_vulnerable": "yes"}
+        )
+        self.assertEqual([], response.context["filter"].get_filters_breadcrumbs())
+
+        response = self.client.get(
+            url, {"configuration_status": status.label, "affected_by": "CVE-1"}
+        )
+        breadcrumbs = response.context["filter"].get_filters_breadcrumbs()
+        self.assertEqual(["affected_by"], [breadcrumb["field_name"] for breadcrumb in breadcrumbs])
+
+    @override_settings(DEJACODE_PAGINATE_BY={"product": 2})
+    def test_product_portfolio_list_view_one_row_per_product(self):
+        self.client.login(username="nexb_user", password="secret")
+        url = resolve_url("product_portfolio:product_list")
+        self.make_product3_versions()
+
+        response = self.client.get(url)
+        self.assertContains(response, "3 products")
+        self.assertEqual([self.product1, self.product2], response.context_data["object_list"])
+
+        response = self.client.get(url, {"page": 2})
+        product3 = response.context_data["object_list"][0]
+        self.assertEqual("13.3.3-build180", product3.version)
+        self.assertEqual(4, product3.matching_version_count)
+        self.assertContains(response, f'aria-expanded="false" data-uuid="{product3.uuid}"')
+        self.assertContains(response, "4 versions")
+
+        response = self.client.get(url, {"primary_language": "C"})
+        self.assertEqual("product", response.context["results_label"])
+        self.assertEqual(3, response.context_data["object_list"][-1].matching_version_count)
+        self.assertContains(response, "3 versions")
+
+        response = self.client.get(url, {"q": "1.0"})
+        product3 = response.context_data["object_list"][-1]
+        self.assertEqual("1.0", product3.version)
+        self.assertNotContains(response, 'hx-get="/products/versions/')
+
+    def test_product_portfolio_list_view_sort_products(self):
+        self.client.login(username="nexb_user", password="secret")
+        url = resolve_url("product_portfolio:product_list")
+        Product.unsecured_objects.filter(pk=self.product1.pk).update(
+            last_modified_date="2020-01-01T00:00:00Z"
+        )
+
+        response = self.client.get(url, {"sort": "-name"})
+        self.assertEqual([self.product2, self.product1], response.context_data["object_list"])
+
+        response = self.client.get(url, {"sort": "last_modified_date"})
+        self.assertEqual([self.product1, self.product2], response.context_data["object_list"])
+
+        response = self.client.get(url, {"sort": "-last_modified_date"})
+        self.assertEqual([self.product2, self.product1], response.context_data["object_list"])
+
+    def test_product_portfolio_list_view_versions_toggle_url_encoding(self):
+        self.client.login(username="nexb_user", password="secret")
+        url = resolve_url("product_portfolio:product_list")
+        make_product(self.dataspace, name="A&B<script>", version="1.0")
+        make_product(self.dataspace, name="A&B<script>", version="2.0")
+
+        response = self.client.get(url, {"q": "A&B<script>"})
+        self.assertContains(response, "?name=A%26B%3Cscript%3E&amp;parent=")
+        self.assertContains(response, "&amp;_list_filters=q%3DA%2526B%253Cscript%253E")
+        self.assertNotContains(response, "A&B<script>")
+
+    def test_product_portfolio_list_versions_view(self):
+        self.client.login(username="nexb_user", password="secret")
+        url = resolve_url("product_portfolio:product_list_versions")
+        latest = self.make_product3_versions()
+        data = {"name": "Product3", "parent": latest.uuid}
+
+        response = self.client.get(url, data)
+        versions = [product.version for product in response.context_data["products"]]
+        self.assertEqual(["1.37.0", "1.35.15", "1.0"], versions)
+        self.assertEqual(0, response.context_data["remaining_count"])
+
+        response = self.client.get(url, {**data, "_list_filters": "primary_language=C&page=2"})
+        versions = [product.version for product in response.context_data["products"]]
+        self.assertEqual(["1.37.0", "1.35.15"], versions)
+
+        # A version created since the list was loaded is not skipped
+        make_product(self.dataspace, name="Product3", version="14.0")
+        response = self.client.get(url, data)
+        versions = [product.version for product in response.context_data["products"]]
+        self.assertEqual(["14.0", "1.37.0", "1.35.15", "1.0"], versions)
+
+        with mock.patch.object(ProductListVersionsView, "limit", 3):
+            response = self.client.get(url, data)
+            versions = [product.version for product in response.context_data["products"]]
+            self.assertEqual(["14.0", "1.37.0", "1.35.15"], versions)
+            self.assertContains(response, "Show 1 more version (1 remaining)")
+            self.assertContains(response, "page=2")
+
+            response = self.client.get(url, {**data, "page": 2})
+            versions = [product.version for product in response.context_data["products"]]
+            self.assertEqual(["1.0"], versions)
+            self.assertEqual(0, response.context_data["remaining_count"])
+
+            # Invalid pages fall back on the first or last page
+            for page, expected in [("x", "14.0"), ("9" * 5000, "14.0"), ("9" * 20, "1.0")]:
+                response = self.client.get(url, {**data, "page": page})
+                self.assertEqual(expected, response.context_data["products"][0].version)
+
+        self.assertEqual(404, self.client.get(url).status_code)
+        for parent in ["", "<script>"]:
+            response = self.client.get(url, {"name": "Product3", "parent": parent})
+            self.assertEqual(404, response.status_code)
+
+    def test_product_portfolio_list_versions_view_same_sort_key(self):
+        self.client.login(username="nexb_user", password="secret")
+        parent = make_product(self.dataspace, name="Product3", version="1.0")
+        make_product(self.dataspace, name="Product3", version="1.00")
+        self.assertEqual(
+            *Product.unsecured_objects.filter(name="Product3").values_list(
+                "version_sort_key", flat=True
+            )
+        )
+
+        response = self.client.get(resolve_url("product_portfolio:product_list"))
+        self.assertIn(parent, response.context_data["object_list"])
+
+        url = resolve_url("product_portfolio:product_list_versions")
+        response = self.client.get(url, {"name": "Product3", "parent": parent.uuid})
+        versions = [product.version for product in response.context_data["products"]]
+        self.assertEqual(["1.00"], versions)
+
+    def test_product_portfolio_list_versions_view_preserved_filters(self):
+        self.client.login(username="nexb_user", password="secret")
+        self.make_product3_versions()
+        url = resolve_url("product_portfolio:product_list_versions")
+
+        response = self.client.get(url, {"name": "Product3", "parent": self.product1.uuid})
+        self.assertNotContains(response, "_list_filters")
+
+        list_filters = "primary_language=C&sort=name&page=2"
+        data = {"name": "Product3", "parent": self.product1.uuid, "_list_filters": list_filters}
+        response = self.client.get(url, data)
+        self.assertContains(
+            response, '?_list_filters=primary_language%3DC%26sort%3Dname%26page%3D2">1.37.0</a>'
+        )
+
+    def test_product_portfolio_list_view_object_permissions(self):
+        self.make_product3_versions()
+        visible_version = Product.unsecured_objects.get(name="Product3", version="1.37.0")
+        assign_perm("view_product", self.basic_user, visible_version)
+        self.client.login(username="basic_user", password="secret")
+
+        response = self.client.get(resolve_url("product_portfolio:product_list"))
+        self.assertEqual([visible_version], response.context_data["object_list"])
+        self.assertEqual(1, response.context_data["object_list"][0].matching_version_count)
+        self.assertNotContains(response, 'hx-get="/products/versions/')
+
+        url = resolve_url("product_portfolio:product_list_versions")
+        response = self.client.get(url, {"name": "Product3", "parent": visible_version.uuid})
+        self.assertEqual([], list(response.context_data["products"]))
+
+    def test_product_portfolio_list_versions_view_secured(self):
+        url = resolve_url("product_portfolio:product_list_versions")
+        self.make_product3_versions()
+        make_product(self.alternate_dataspace, name="Product3", version="1.0")
+
+        response = self.client.get(url, {"name": "Product3"})
+        self.assertRedirects(response, f"/login/?next={url}%3Fname%3DProduct3")
+
+        self.client.login(username="alternate_user", password="secret")
+        response = self.client.get(url, {"name": "Product3", "parent": self.product1.uuid})
+        versions = [product.version for product in response.context_data["products"]]
+        self.assertEqual(["2.0", "1.0"], versions)
+
+        self.client.login(username="basic_user", password="secret")
+        response = self.client.get(url, {"name": "Product3", "parent": self.product1.uuid})
+        self.assertEqual([], list(response.context_data["products"]))
 
     def test_product_portfolio_product_tree_comparison_view_proper(self):
         self.client.login(username="nexb_user", password="secret")

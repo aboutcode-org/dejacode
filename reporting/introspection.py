@@ -301,9 +301,9 @@ class ModelIntrospector:
         if limit_to:
             fields = [f for f in fields if f.name in limit_to]
 
-        # Hardcoded exception to remove the `is_active` field from reporting.
+        # Hardcoded exception to remove internal fields from reporting.
         if model_class.__name__ == "Product":
-            fields = [f for f in fields if f.name != "is_active"]
+            fields = [f for f in fields if f.name not in ["is_active", "version_sort_key"]]
 
         if get_fields:
             out.update(

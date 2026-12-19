@@ -24,17 +24,17 @@
             </li>
             {% if is_reference_data %}
               <li class="nav-item text-center px-3" style="line-height: 1em;">
-                <div class="h6 mb-0" style="font-size: 0.9rem;">{{ paginator.count|intcomma }} results</div>
+                <div class="h6 mb-0" style="font-size: 0.9rem;">{{ paginator.count|intcomma }} {{ results_label|default:"results" }}</div>
                 {% include 'includes/reference_data_label.html' %}
               </li>
             {% elif is_purldb %}
               <li class="nav-item text-center px-3" style="line-height: 1em;">
-                <div class="h6 mb-0" style="font-size: 0.9rem;">{{ paginator.count|intcomma }} results</div>
+                <div class="h6 mb-0" style="font-size: 0.9rem;">{{ paginator.count|intcomma }} {{ results_label|default:"results" }}</div>
                 {% include 'includes/purldb_label.html' %}
               </li>
             {% else %}
               <li class="nav-item">
-                <a class="nav-link disabled">{{ paginator.count|intcomma }} results</a>
+                <a class="nav-link disabled">{{ paginator.count|intcomma }} {{ results_label|default:"results" }}</a>
               </li>
             {% endif %}
             {% if is_paginated %}
