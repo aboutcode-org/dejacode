@@ -15,6 +15,9 @@ often most of the solution.
 - **Make it reproducible.** Include the DejaCode version, the steps, a minimal input
   file when relevant, the expected and actual results, and the full error message.
 
+- **Show that it affects DejaCode.** Reproduce it through the UI, the REST API, a
+  management command or an imported file, not by calling an internal function.
+
 - **One problem per issue.** Search existing issues first, and comment on an existing
   one rather than opening a duplicate.
 
