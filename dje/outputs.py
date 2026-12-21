@@ -213,6 +213,15 @@ def add_cyclonedx_components(bom, root_component, inventory_items, resolved_depe
     bom.dependencies.add(Dependency(ref=root_component.bom_ref, dependencies=root_dependencies))
 
 
+def get_vulnerability_analysis(vulnerability):
+    """Return the analysis only when it covers every affected package."""
+    vulnerability_analyses = vulnerability.vulnerability_analyses.all()
+    analyzed_package_ids = {analysis.package_id for analysis in vulnerability_analyses}
+    affected_package_ids = {package.id for package in vulnerability.affected_packages.all()}
+    if len(vulnerability_analyses) == 1 and analyzed_package_ids == affected_package_ids:
+        return vulnerability_analyses[0]
+
+
 def get_cyclonedx_bom(instance, user, include_components=True, include_vex=False):
     """
     https://cyclonedx.org/use-cases/#dependency-graph
@@ -249,15 +258,10 @@ def get_cyclonedx_bom(instance, user, include_components=True, include_vex=False
         vulnerability_qs = instance.get_vulnerability_qs(prefetch_related_packages=True)
         vulnerabilities = []
         for vulnerability in vulnerability_qs:
-            analysis = None
-            vulnerability_analyses = vulnerability.vulnerability_analyses.all()
-            if len(vulnerability_analyses) == 1:
-                analysis = vulnerability_analyses[0]
-
             vulnerabilities.append(
                 vulnerability.as_cyclonedx(
                     affected_instances=vulnerability.affected_packages.all(),
-                    analysis=analysis,
+                    analysis=get_vulnerability_analysis(vulnerability),
                 )
             )
 
@@ -405,9 +409,7 @@ def get_csaf_vulnerability_product_status(vulnerability):
     remediations = None
     threats = None
 
-    vulnerability_analyses = vulnerability.vulnerability_analyses.all()
-    if len(vulnerability_analyses) == 1:
-        analysis = vulnerability_analyses[0]
+    if analysis := get_vulnerability_analysis(vulnerability):
         status = CDX_STATE_TO_CSAF_STATUS.get(analysis.state, default_status)
 
         if status == "known_affected":
@@ -509,9 +511,7 @@ def get_openvex_statement(vulnerability):
     impact_statement = msgspec.UNSET
     action_statement = msgspec.UNSET
 
-    vulnerability_analyses = vulnerability.vulnerability_analyses.all()
-    if len(vulnerability_analyses) == 1:
-        analysis = vulnerability_analyses[0]
+    if analysis := get_vulnerability_analysis(vulnerability):
         status = CDX_STATE_TO_OPENVEX_STATUS.get(analysis.state, default_status)
         status_notes = analysis.detail
 
