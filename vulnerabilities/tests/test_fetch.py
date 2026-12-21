@@ -139,6 +139,15 @@ class VulnerabilitiesFetchTestCase(TestCase):
         pp1.refresh_from_db()
         self.assertEqual(Decimal("3.4"), package1.risk_score)
         self.assertEqual(Decimal("1.7"), pp1.weighted_risk_score)
+        self.assertEqual("3.15", package1.next_non_vulnerable_version)
+
+        response_json["results"][0]["next_non_vulnerable_version"] = None
+        response_json["results"][0]["latest_non_vulnerable_version"] = None
+        mock_bulk_search_by_purl.return_value = response_json
+        fetch_for_packages(queryset, self.dataspace, batch_size=1, update=True)
+        package1.refresh_from_db()
+        self.assertEqual("", package1.next_non_vulnerable_version)
+        self.assertEqual("", package1.latest_non_vulnerable_version)
 
     @mock.patch("dejacode_toolkit.vulnerablecode.VulnerableCode.bulk_search_by_purl")
     def test_vulnerabilities_fetch_for_packages_cross_batch_no_spurious_update(

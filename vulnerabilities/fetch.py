@@ -278,6 +278,10 @@ def process_vc_entry(
     for field_name in package_field_names:
         if field_value := vc_entry.get(field_name):
             package_update_fields[field_name] = field_value
+    # A null recommendation clears a withdrawn one, which may point to an affected version.
+    for field_name in ("next_non_vulnerable_version", "latest_non_vulnerable_version"):
+        if field_name in vc_entry and not vc_entry[field_name]:
+            package_update_fields[field_name] = ""
     if package_update_fields:
         packages_qs.update(**package_update_fields)
 
