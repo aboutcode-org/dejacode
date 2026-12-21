@@ -1858,9 +1858,21 @@ class PackageUserViewsTestCase(MaxQueryMixin, TestCase):
             Package.objects.filter(download_url=collected_data["download_url"]).exists()
         )
 
+    @mock.patch("dejacode_toolkit.download.collect_package_data")
+    @mock.patch("dejacode_toolkit.download.infer_download_url")
     @mock.patch("vulnerabilities.models.AffectedByVulnerabilityMixin.fetch_vulnerabilities")
-    def test_package_create_ajax_view_fetch_vulnerabilities(self, mock_fetch_vulnerabilities):
+    def test_package_create_ajax_view_fetch_vulnerabilities(
+        self, mock_fetch_vulnerabilities, mock_infer_download_url, mock_collect_package_data
+    ):
         mock_fetch_vulnerabilities.return_value = None
+        download_url = "https://files.pythonhosted.org/packages/source/d/django/Django-2.1.tar.gz"
+        mock_infer_download_url.return_value = download_url
+        mock_collect_package_data.return_value = {
+            "download_url": download_url,
+            "filename": "Django-2.1.tar.gz",
+            "size": 1,
+            "sha1": "5ba93c9db0cff93f52b521d7420e43f6eda2784f",
+        }
         package_add_url = reverse("component_catalog:package_add_urls")
         self.dataspace.enable_vulnerablecodedb_access = True
         self.dataspace.save()
