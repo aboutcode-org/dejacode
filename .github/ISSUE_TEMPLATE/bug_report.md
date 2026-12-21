@@ -14,7 +14,7 @@ assignees: ''
 
 **To reproduce**
 - DejaCode version:
-- Steps:
+- Steps: <!-- Through the UI, the REST API, a management command or an imported file. -->
 - Minimal input file, if relevant:
 
 **Expected result**
