@@ -61,6 +61,7 @@ class EvaluateRuleTestCase(TestCase):
             evaluate_rule(RULE_TYPE, self.product, 0, {})
         with self._count_violations(5):
             violation, created, resolved_count = evaluate_rule(RULE_TYPE, self.product, 0, {})
+        self.assertTrue(created)
         self.assertFalse(violation.resolved)
         self.assertIsNone(violation.resolved_date)
         self.assertEqual(5, violation.violation_count)
@@ -125,6 +126,26 @@ class EvaluateRulesTestCase(TestCase):
         self.assertEqual(0, resolved_count)
         self.assertEqual(1, ProductPolicyViolation.objects.filter(resolved=False).count())
         mock_fire.assert_called_once()
+
+    @patch("policy.engine.fire_policy_webhooks")
+    def test_evaluate_rules_fires_detection_webhook_on_reactivated_violation(self, mock_fire):
+        violation = ProductPolicyViolation.objects.create(
+            product=self.product,
+            dataspace=self.dataspace,
+            rule_type=RULE_TYPE,
+            violation_count=2,
+            resolved=True,
+        )
+        with patch("policy.rules.UsagePolicyErrorRule.count_violations", return_value=3):
+            new_violations, resolved_count = evaluate_rules(self.product)
+        self.assertEqual([violation], new_violations)
+        mock_fire.assert_called_once_with(self.product, [violation], 0)
+
+        mock_fire.reset_mock()
+        with patch("policy.rules.UsagePolicyErrorRule.count_violations", return_value=4):
+            new_violations, resolved_count = evaluate_rules(self.product)
+        self.assertEqual([], new_violations)
+        mock_fire.assert_called_once_with(self.product, [], 0)
 
     @patch("policy.engine.fire_policy_webhooks")
     def test_evaluate_rules_resolves_violation_when_rule_inactive(self, _mock_fire):
