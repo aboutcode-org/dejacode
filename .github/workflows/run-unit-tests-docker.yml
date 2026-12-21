@@ -28,10 +28,15 @@ jobs:
       - name: Generate the .env file and the SECRET_KEY
         run: make envfile
 
+      # The dev stack of `make test`: the tests need neither Redis nor ClamAV.
+      # The database loads its seed data while the image builds.
+      - name: Start the database
+        run: docker compose --file compose.dev.yml up --detach db
+
       - name: Build Docker image
-        run: docker compose -f compose.yml -f compose.build.yml build
+        run: docker compose --file compose.dev.yml build web
 
       - name: Run tests
         run: |
-          docker compose -f compose.yml -f compose.build.yml run web \
-            python ./manage.py test --verbosity=2 --noinput --parallel auto
+          docker compose --file compose.dev.yml run --rm web \
+            ./manage.py test --verbosity=2 --noinput --parallel auto
