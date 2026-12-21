@@ -878,6 +878,16 @@ class ProductImportFromScanTestCase(TestCase):
         self.assertEqual(1, self.product1.productpackages.count())
         self.assertEqual(3, self.product1.codebaseresources.count())
 
+    def test_product_portfolio_product_import_from_scan_path_too_long_single_warning(self):
+        long_path = "a" * 3000
+        importer = ImportFromScan(self.product1, self.super_user, upload_file=None)
+        importer.data = {"files": [{"path": long_path, "for_packages": ["uid1", "uid2"]}]}
+        importer.import_codebase_resources()
+
+        expected = [f'Path too long > 2000 for "{"a" * 100}..."']
+        self.assertEqual(expected, importer.warnings)
+        self.assertEqual(0, self.product1.codebaseresources.count())
+
     def test_product_portfolio_product_import_from_scan_package_without_purl(self):
         scan_input_location = self.testfiles_path / "package_without_purl.json"
         upload_file = wrap_as_temp_uploaded_file(scan_input_location)
