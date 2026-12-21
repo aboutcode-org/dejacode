@@ -41,6 +41,7 @@ from component_catalog.models import Package
 from component_catalog.models import PackageAffectedByVulnerability
 from component_catalog.models import PackageAlreadyExistsWarning
 from component_catalog.models import Subcomponent
+from component_catalog.tests import make_component
 from component_catalog.tests import make_download_response
 from component_catalog.tests import make_package
 from dejacode_toolkit import download
@@ -301,6 +302,22 @@ class ComponentCatalogModelsTestCase(TestCase):
         descendants = self.c2.get_descendants(set_direct_parent=True)
         self.assertEqual([self.c4], list(descendants))
         self.assertEqual(self.c2, list(descendants)[0].direct_parent)
+
+    def test_component_get_descendants_shared_hierarchy_queries(self):
+        dataspace = self.c1.dataspace
+        root = make_component(dataspace)
+        parents = [root]
+        for _ in range(8):
+            level = [make_component(dataspace), make_component(dataspace)]
+            for parent in parents:
+                for child in level:
+                    Subcomponent.objects.create(parent=parent, child=child, dataspace=dataspace)
+            parents = level
+
+        # 1 query for the direct children, 1 per level below, 1 for the empty last level
+        with self.assertNumQueries(9):
+            descendants = root.get_descendants()
+        self.assertEqual(16, len(descendants))
 
     def test_component_get_descendant_ids(self):
         self.assertEqual(
