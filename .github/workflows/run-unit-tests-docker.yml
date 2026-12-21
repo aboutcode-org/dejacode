@@ -28,17 +28,8 @@ jobs:
       - name: Generate the .env file and the SECRET_KEY
         run: make envfile
 
-      # Start the services while the image builds: the database loads its seed data
-      # and ClamAV its signatures in the meantime.
-      - name: Start the services
-        run: docker compose --file compose.yml --file compose.build.yml up --detach db redis clamav
-
       - name: Build Docker image
         run: docker compose -f compose.yml -f compose.build.yml build
-
-      # The upload tests fail until ClamAV has loaded its signatures
-      - name: Wait for the services
-        run: docker compose --file compose.yml --file compose.build.yml up --detach --wait db redis clamav
 
       - name: Run tests
         run: |
