@@ -75,9 +75,9 @@ class ScanCodeIOTestCase(TestCase):
         self.assertEqual([], mock_submit_scan.mock_calls)
 
         uris = {
-            "http://okurl.com": mock.Mock(status_code=200),
-            "https://okurl2.com": mock.Mock(status_code=200),
-            "http://private_url.com": mock.Mock(status_code=404),
+            "http://okurl.com": mock.MagicMock(status_code=200),
+            "https://okurl2.com": mock.MagicMock(status_code=200),
+            "http://private_url.com": mock.MagicMock(status_code=404),
         }
 
         def head(url, **kwargs):

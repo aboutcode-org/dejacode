@@ -573,9 +573,9 @@ def is_available(url):
         except requests.RequestException:
             return False
         # Only the status code is needed: close without reading the content.
-        response.close()
-        if response.status_code == 200:
-            return True
+        with response:
+            if response.status_code == 200:
+                return True
     return False
 
 

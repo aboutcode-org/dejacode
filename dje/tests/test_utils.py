@@ -22,6 +22,7 @@ from django.urls import resolve
 from django.utils import timezone
 from django.utils.html import mark_safe
 
+from dejacode_toolkit.download import DEFAULT_TIMEOUT
 from dejacode_toolkit.utils import md5
 from dejacode_toolkit.utils import sha1
 from dje.copier import copy_object
@@ -521,16 +522,16 @@ class DJEUtilsTestCase(TestCase):
     def test_utils_is_available_download_url(self, mock_head, mock_get):
         url = "https://available.nexb"
 
-        mock_head.return_value = mock.Mock(status_code=200)
-        mock_get.return_value = mock.Mock(status_code=200)
+        mock_head.return_value = mock.MagicMock(status_code=200)
+        mock_get.return_value = mock.MagicMock(status_code=200)
         self.assertTrue(is_available(url))
 
-        mock_head.return_value = mock.Mock(status_code=404)
-        mock_get.return_value = mock.Mock(status_code=404)
+        mock_head.return_value = mock.MagicMock(status_code=404)
+        mock_get.return_value = mock.MagicMock(status_code=404)
         self.assertFalse(is_available(url))
 
-        mock_head.return_value = mock.Mock(status_code=403)
-        mock_get.return_value = mock.Mock(status_code=200)
+        mock_head.return_value = mock.MagicMock(status_code=403)
+        mock_get.return_value = mock.MagicMock(status_code=200)
         self.assertTrue(is_available(url))
 
     @mock.patch("requests.adapters.HTTPAdapter.send", autospec=True)
@@ -555,7 +556,7 @@ class DJEUtilsTestCase(TestCase):
         for raw_response in raw_responses:
             self.assertEqual(0, raw_response.tell())
             self.assertTrue(raw_response.closed)
-        self.assertEqual(5, mock_send.call_args.kwargs["timeout"])
+        self.assertEqual(DEFAULT_TIMEOUT, mock_send.call_args.kwargs["timeout"])
 
     def test_utils_get_zipfile(self):
         files = [
