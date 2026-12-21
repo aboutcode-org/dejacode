@@ -8,6 +8,7 @@
 
 import copy
 import datetime
+import json
 import logging
 import operator
 import os
@@ -2478,7 +2479,7 @@ class ExportCSAFDocumentView(
     def get(self, request, *args, **kwargs):
         product = self.get_object()
         security_advisory = outputs.get_csaf_security_advisory(product)
-        security_advisory_json = security_advisory.model_dump_json(indent=2, exclude_none=True)
+        security_advisory_json = json.dumps(security_advisory, indent=2, ensure_ascii=False)
         filename = outputs.get_filename(product, extension="csaf.vex.json")
 
         return outputs.get_attachment_response(

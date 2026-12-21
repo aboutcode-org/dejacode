@@ -16,7 +16,6 @@ from django.http import FileResponse
 from django.http import Http404
 from django.utils import timezone
 
-import msgspec
 from cyclonedx import output as cyclonedx_output
 from cyclonedx.model import bom as cyclonedx_bom
 from cyclonedx.model.dependency import Dependency
@@ -331,9 +330,14 @@ ALIAS_PREFIX_TO_CSAF_SYSTEM_NAME = {
 }
 
 
+def without_none_values(**fields):
+    """Return the ``fields`` that have a value, as VEX documents omit unset optional keys."""
+    return {name: value for name, value in fields.items() if value is not None}
+
+
 def get_csaf_document(product):
     """Return a csaf.Document object using the provided `product` context."""
-    now = datetime.now(UTC).isoformat(timespec="seconds")
+    now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     publisher = csaf.Publisher(
         category="vendor",
         name=product.dataspace.name,
@@ -386,7 +390,7 @@ def get_csaf_product_tree(product):
         branches=[product_name_branch],
     )
     product_tree = csaf.ProductTree(
-        branches=csaf.BranchesT(root=[product_vendor_branch]),
+        branches=[product_vendor_branch],
     )
     return product_tree
 
@@ -404,7 +408,7 @@ def get_csaf_vulnerability_ids(vulnerability):
 
 def get_csaf_vulnerability_product_status(vulnerability):
     product_id = "CSAFPID-0001"
-    products = csaf.ProductsT([csaf.ProductIdT(product_id)])
+    products = [product_id]
     status = default_status = "under_investigation"
     remediations = None
     threats = None
@@ -437,12 +441,10 @@ def get_csaf_vulnerability(vulnerability):
     product_status, remediations, threats = get_csaf_vulnerability_product_status(vulnerability)
 
     csaf_vulnerability = csaf.Vulnerability(
-        cve=vulnerability.cve,
         ids=get_csaf_vulnerability_ids(vulnerability),
-        notes=csaf.NotesT(root=[note]),
+        notes=[note],
         product_status=product_status,
-        remediations=remediations,
-        threats=threats,
+        **without_none_values(cve=vulnerability.cve, remediations=remediations, threats=threats),
     )
     return csaf_vulnerability
 
@@ -463,26 +465,25 @@ def get_csaf_security_advisory(product):
 
 
 CDX_STATE_TO_OPENVEX_STATUS = {
-    "resolved": openvex.Status.fixed,
-    "resolved_with_pedigree": openvex.Status.fixed,
-    "exploitable": openvex.Status.affected,
-    "in_triage": openvex.Status.under_investigation,
-    "false_positive": openvex.Status.not_affected,
-    "not_affected": openvex.Status.not_affected,
+    "resolved": "fixed",
+    "resolved_with_pedigree": "fixed",
+    "exploitable": "affected",
+    "in_triage": "under_investigation",
+    "false_positive": "not_affected",
+    "not_affected": "not_affected",
 }
 
 
-justification_ovex = openvex.Justification
 CDX_JUSTIFICATION_TO_OPENVEX_JUSTIFICATION = {
-    "code_not_present": justification_ovex.vulnerable_code_not_present,
-    "code_not_reachable": justification_ovex.vulnerable_code_not_in_execute_path,
-    "protected_at_perimeter": justification_ovex.vulnerable_code_cannot_be_controlled_by_adversary,
-    "protected_at_runtime": justification_ovex.inline_mitigations_already_exist,
-    "protected_by_compiler": justification_ovex.inline_mitigations_already_exist,
-    "protected_by_mitigating_control": justification_ovex.inline_mitigations_already_exist,
-    "requires_configuration": justification_ovex.vulnerable_code_cannot_be_controlled_by_adversary,
-    "requires_dependency": justification_ovex.component_not_present,
-    "requires_environment": justification_ovex.vulnerable_code_cannot_be_controlled_by_adversary,
+    "code_not_present": "vulnerable_code_not_present",
+    "code_not_reachable": "vulnerable_code_not_in_execute_path",
+    "protected_at_perimeter": "vulnerable_code_cannot_be_controlled_by_adversary",
+    "protected_at_runtime": "inline_mitigations_already_exist",
+    "protected_by_compiler": "inline_mitigations_already_exist",
+    "protected_by_mitigating_control": "inline_mitigations_already_exist",
+    "requires_configuration": "vulnerable_code_cannot_be_controlled_by_adversary",
+    "requires_dependency": "component_not_present",
+    "requires_environment": "vulnerable_code_cannot_be_controlled_by_adversary",
 }
 
 
@@ -492,8 +493,8 @@ def get_openvex_timestamp():
 
 def get_openvex_vulnerability(vulnerability):
     return openvex.Vulnerability(
+        **{"@id": vulnerability.resource_url},
         name=vulnerability.advisory_id,
-        field_id=vulnerability.resource_url,
         description=vulnerability.summary,
         aliases=vulnerability.aliases,
     )
@@ -501,15 +502,15 @@ def get_openvex_vulnerability(vulnerability):
 
 def get_openvex_statement(vulnerability):
     components = [
-        openvex.Component1(field_id=package.package_url)
+        openvex.Component1(**{"@id": package.package_url})
         for package in vulnerability.affected_packages.all()
     ]
 
-    status = default_status = openvex.Status.under_investigation
-    status_notes = msgspec.UNSET
-    justification = msgspec.UNSET
-    impact_statement = msgspec.UNSET
-    action_statement = msgspec.UNSET
+    status = default_status = "under_investigation"
+    status_notes = None
+    justification = None
+    impact_statement = None
+    action_statement = None
 
     if analysis := get_vulnerability_analysis(vulnerability):
         status = CDX_STATE_TO_OPENVEX_STATUS.get(analysis.state, default_status)
@@ -517,12 +518,12 @@ def get_openvex_statement(vulnerability):
 
         if analysis.justification:
             justification = CDX_JUSTIFICATION_TO_OPENVEX_JUSTIFICATION.get(analysis.justification)
-        if justification == msgspec.UNSET and status == openvex.Status.not_affected:
+        if justification is None and status == "not_affected":
             impact_statement = "Unknown"
 
         if analysis.responses:
             action_statement = ", ".join(analysis.responses)
-        elif status == openvex.Status.affected:
+        elif status == "affected":
             action_statement = "Unknown"
 
     return openvex.Statement(
@@ -530,10 +531,12 @@ def get_openvex_statement(vulnerability):
         timestamp=get_openvex_timestamp(),
         products=components,
         status=status,
-        status_notes=status_notes,
-        justification=justification,
-        impact_statement=impact_statement,
-        action_statement=action_statement,
+        **without_none_values(
+            status_notes=status_notes,
+            justification=justification,
+            impact_statement=impact_statement,
+            action_statement=action_statement,
+        ),
     )
 
 
@@ -546,8 +549,10 @@ def get_openvex_statements(product):
 def get_openvex_document(product):
     tooling = f"DejaCode-{dejacode_version}"
     return openvex.OpenVEX(
-        field_context="https://openvex.dev/ns/v0.2.0",
-        field_id=f"OpenVEX-Document-{str(product.uuid)}",
+        **{
+            "@context": "https://openvex.dev/ns/v0.2.0",
+            "@id": f"OpenVEX-Document-{str(product.uuid)}",
+        },
         author=product.dataspace.name,
         timestamp=get_openvex_timestamp(),
         version=1,
@@ -558,6 +563,4 @@ def get_openvex_document(product):
 
 def get_openvex_document_json(product, indent=2):
     openvex_document = get_openvex_document(product)
-    openvex_document_json = msgspec.json.encode(openvex_document)
-    openvex_document_json = msgspec.json.format(openvex_document_json, indent=indent)
-    return openvex_document_json
+    return json.dumps(openvex_document, indent=indent, ensure_ascii=False)

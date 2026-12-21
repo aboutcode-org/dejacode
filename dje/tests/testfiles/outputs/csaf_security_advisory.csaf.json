@@ -5,7 +5,7 @@
     "publisher": {
       "category": "vendor",
       "name": "nexB",
-      "namespace": "https://url.not.available/"
+      "namespace": "https://url.not.available"
     },
     "title": "CSAF VEX document for Product1 With Space 1.0",
     "tracking": {
