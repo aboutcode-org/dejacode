@@ -528,9 +528,11 @@ class AffectedByVulnerabilityMixin(models.Model):
     def fetch_vulnerabilities(self):
         affected_by_vulnerabilities = self.get_entry_from_vulnerablecode()
         if affected_by_vulnerabilities:
-            self.create_vulnerabilities(vulnerabilities_data=affected_by_vulnerabilities)
+            self.create_vulnerabilities(
+                vulnerabilities_data=affected_by_vulnerabilities, update=True
+            )
 
-    def create_vulnerabilities(self, vulnerabilities_data):
+    def create_vulnerabilities(self, vulnerabilities_data, update=False):
         """Create and assign Vulnerabilities to this instance from provided vulnerabilities_data."""
         from component_catalog.models import Package
 
@@ -540,6 +542,10 @@ class AffectedByVulnerabilityMixin(models.Model):
                 dataspace=self.dataspace,
                 data=vulnerability_data,
             )
+            # VulnerableCode data overrides an advisory first created by an SBOM import,
+            # as the bulk refresh does.
+            if update:
+                vulnerability.update_from_data(user=None, data=vulnerability_data, override=True)
             vulnerabilities.append(vulnerability)
 
         self.affected_by_vulnerabilities.add(

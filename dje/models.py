@@ -1479,12 +1479,22 @@ class ParentChildModelMixin:
 
     def get_descendants(self, set_direct_parent=False):
         """Return a set of all the descendants of the self object."""
-        descendants = set()
-        for child in self.get_children():
-            if set_direct_parent:
+        children = list(self.get_children())
+        if set_direct_parent:
+            for child in children:
                 child.direct_parent = self
-            descendants.add(child)
-            descendants.update(child.get_descendants())
+
+        # One query per level, each descendant visited once: shared subtrees
+        # are not expanded again for every parent.
+        descendants = set()
+        while children:
+            descendants.update(children)
+            descendant_ids = [descendant.id for descendant in descendants]
+            children = list(
+                self.__class__._default_manager.filter(
+                    related_parents__parent__in=children
+                ).exclude(id__in=descendant_ids)
+            )
         return descendants
 
     def get_ancestor_ids(self):

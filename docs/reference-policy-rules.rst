@@ -234,8 +234,9 @@ ticketing systems, or CI/CD pipelines.
 Two events are available:
 
 - ``policy.violation_detected``: fired when one or more **new** violations are detected
-  during an evaluation run. The payload includes the product name and a summary of
-  triggered rules with their violation counts.
+  during an evaluation run, including a resolved violation that is triggered again. The
+  payload includes the product name and a summary of triggered rules with their violation
+  counts.
 - ``policy.violation_resolved``: fired when violations are resolved during an evaluation
   run. The payload includes the product name and the number of violations resolved.
 

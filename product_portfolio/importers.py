@@ -650,11 +650,11 @@ class ImportFromScan:
 
                 max_length = CodebaseResource._meta.get_field("path").max_length
                 if len(path) > max_length:
-                    msg = f'Path too long > {max_length} for "{path}"'
+                    msg = f'Path too long > {max_length} for "{path[:100]}..."'
                     if self.stop_on_error:
                         raise ValidationError(msg)
-                    self.warnings.extend(msg)
-                    continue
+                    self.warnings.append(msg)
+                    break
 
                 product_package = self.product_packages_by_id.get(identifier, None)
                 if product_package:

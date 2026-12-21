@@ -8,6 +8,7 @@
 
 import datetime
 import json
+from decimal import Decimal
 from pathlib import Path
 from unittest import mock
 
@@ -95,6 +96,31 @@ class VulnerabilitiesModelsTestCase(TestCase):
         package1.refresh_from_db()
         self.assertEqual("", package1.next_non_vulnerable_version)
         self.assertEqual("", package1.latest_non_vulnerable_version)
+
+    @mock.patch("dejacode_toolkit.vulnerablecode.VulnerableCode.bulk_search_by_purl")
+    @mock.patch("dejacode_toolkit.vulnerablecode.VulnerableCode.is_configured")
+    def test_vulnerability_mixin_fetch_vulnerabilities_updates_imported_advisory(
+        self, mock_is_configured, mock_bulk_search
+    ):
+        mock_is_configured.return_value = True
+        self.dataspace.enable_vulnerablecodedb_access = True
+        self.dataspace.save()
+        response_file = self.data / "vulnerabilities" / "idna_3.6_response.json"
+        mock_bulk_search.return_value = json.loads(response_file.read_text())
+        imported_vulnerability = make_vulnerability(
+            self.dataspace,
+            advisory_id="PYSEC-2024-60",
+            advisory_uid="pypa/idna/PYSEC-2024-60",
+            risk_score=None,
+        )
+
+        package1 = make_package(self.dataspace, package_url="pkg:pypi/idna@3.6")
+        package1.fetch_vulnerabilities()
+
+        imported_vulnerability.refresh_from_db()
+        self.assertEqual(Decimal("3.4"), imported_vulnerability.risk_score)
+        package1.refresh_from_db()
+        self.assertEqual(Decimal("3.4"), package1.risk_score)
 
     def test_vulnerability_mixin_create_vulnerabilities(self):
         response_file = self.data / "vulnerabilities" / "idna_3.6_response.json"

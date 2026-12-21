@@ -19,6 +19,7 @@ from cyclonedx.model import bom as cyclonedx_bom
 from component_catalog.tests import make_component
 from component_catalog.tests import make_package
 from dejacode import __version__ as dejacode_version
+from dejacode_toolkit import openvex
 from dje import outputs
 from dje.models import Dataspace
 from dje.tests import create_superuser
@@ -293,6 +294,46 @@ class OutputsTestCase(TestCase):
             "state": str(analysis1.state),
         }
         self.assertEqual(expected, json.loads(analysis.as_json()))
+
+    def test_outputs_vex_analysis_not_applied_to_unreviewed_affected_packages(self):
+        package1 = make_package(self.dataspace, package_url="pkg:type/reviewed@1.0")
+        package2 = make_package(self.dataspace, package_url="pkg:type/unreviewed@1.0")
+        product_package1 = make_product_package(self.product1, package1)
+        make_product_package(self.product1, package2)
+        vulnerability = make_vulnerability(
+            self.dataspace, advisory_id="ID-0004", affecting=[package1, package2]
+        )
+        make_vulnerability_analysis(
+            product_package1,
+            vulnerability,
+            state=VulnerabilityAnalysis.State.NOT_AFFECTED,
+        )
+        vulnerability = self.product1.get_vulnerability_qs(prefetch_related_packages=True).get(
+            advisory_id="ID-0004"
+        )
+
+        self.assertIsNone(outputs.get_vulnerability_analysis(vulnerability))
+
+        vulnerability.affected_packages.remove(package1)
+        vulnerability = self.product1.get_vulnerability_qs(prefetch_related_packages=True).get(
+            advisory_id="ID-0004"
+        )
+        self.assertIsNone(outputs.get_vulnerability_analysis(vulnerability))
+
+        bom = outputs.get_cyclonedx_bom(self.product1, self.super_user, include_vex=True)
+        cyclonedx_vulnerability = [
+            bom_vulnerability
+            for bom_vulnerability in bom.vulnerabilities
+            if bom_vulnerability.id == "ID-0004"
+        ][0]
+        self.assertIsNone(cyclonedx_vulnerability.analysis)
+
+        product_status, _, _ = outputs.get_csaf_vulnerability_product_status(vulnerability)
+        expected = {"under_investigation": ["CSAFPID-0001"]}
+        self.assertEqual(expected, product_status.model_dump(mode="json", exclude_none=True))
+
+        statement = outputs.get_openvex_statement(vulnerability)
+        self.assertEqual(openvex.Status.under_investigation, statement.status)
 
     def test_outputs_get_cyclonedx_bom_json(self):
         bom = outputs.get_cyclonedx_bom(instance=self.product1, user=self.super_user)

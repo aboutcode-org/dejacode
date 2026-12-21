@@ -41,6 +41,7 @@ from component_catalog.models import Package
 from component_catalog.models import PackageAffectedByVulnerability
 from component_catalog.models import PackageAlreadyExistsWarning
 from component_catalog.models import Subcomponent
+from component_catalog.tests import make_component
 from component_catalog.tests import make_download_response
 from component_catalog.tests import make_package
 from dejacode_toolkit import download
@@ -301,6 +302,22 @@ class ComponentCatalogModelsTestCase(TestCase):
         descendants = self.c2.get_descendants(set_direct_parent=True)
         self.assertEqual([self.c4], list(descendants))
         self.assertEqual(self.c2, list(descendants)[0].direct_parent)
+
+    def test_component_get_descendants_shared_hierarchy_queries(self):
+        dataspace = self.c1.dataspace
+        root = make_component(dataspace)
+        parents = [root]
+        for _ in range(8):
+            level = [make_component(dataspace), make_component(dataspace)]
+            for parent in parents:
+                for child in level:
+                    Subcomponent.objects.create(parent=parent, child=child, dataspace=dataspace)
+            parents = level
+
+        # 1 query for the direct children, 1 per level below, 1 for the empty last level
+        with self.assertNumQueries(9):
+            descendants = root.get_descendants()
+        self.assertEqual(16, len(descendants))
 
     def test_component_get_descendant_ids(self):
         self.assertEqual(
@@ -1815,6 +1832,39 @@ class ComponentCatalogModelsTestCase(TestCase):
         for field_name, value in purldb_entry.items():
             self.assertEqual(value, getattr(package, field_name))
 
+    @mock.patch("dejacode_toolkit.download.collect_package_data")
+    @mock.patch("component_catalog.models.Package.get_purldb_entries")
+    @mock.patch("dejacode_toolkit.purldb.PurlDB.is_configured")
+    def test_package_model_create_from_url_purldb_entry_for_another_download_url(
+        self, mock_is_configured, mock_get_purldb_entries, mock_collect
+    ):
+        self.dataspace.enable_purldb_access = True
+        self.dataspace.save()
+        mock_is_configured.return_value = True
+        mock_get_purldb_entries.return_value = [
+            {
+                "type": "npm",
+                "name": "is-npm",
+                "version": "1.0.0",
+                "description": "Public package",
+                "download_url": "https://registry.npmjs.org/is-npm/-/is-npm-1.0.0.tgz",
+            }
+        ]
+        download_url = "https://registry.npmjs.org.example.com/is-npm/-/is-npm-1.0.0.tgz"
+        mock_collect.return_value = {"download_url": download_url, "filename": "is-npm-1.0.0.tgz"}
+
+        package = Package.create_from_url(url=download_url, user=self.user)
+        mock_collect.assert_called_once_with(download_url)
+        self.assertEqual(download_url, package.download_url)
+        self.assertEqual("", package.description)
+
+        mock_collect.reset_mock()
+        download_url = "https://registry.npmjs.org/is-npm/-/is-npm-1.0.0.tgz"
+        package = Package.create_from_url(url=download_url, user=self.user)
+        mock_collect.assert_not_called()
+        self.assertEqual(download_url, package.download_url)
+        self.assertEqual("Public package", package.description)
+
     @mock.patch("dejacode_toolkit.scancodeio.ScanCodeIO.is_configured")
     @mock.patch("dejacode_toolkit.scancodeio.ScanCodeIO.update_from_scan")
     def test_package_model_update_from_scan(self, mock_scio_update_from_scan, mock_is_configured):
@@ -2527,6 +2577,17 @@ class ComponentCatalogModelsTestCase(TestCase):
             download.USER_AGENT,
             mock_get.call_args.kwargs["headers"]["User-Agent"],
         )
+
+    def test_download_infer_package_url(self):
+        url = "https://registry.npmjs.org/is-npm/-/is-npm-1.0.0.tgz"
+        self.assertEqual("pkg:npm/is-npm@1.0.0", str(download.infer_package_url(url)))
+
+        too_long_url = f"https://github.com/owner/name/archive/{'a' * 500}.zip"
+        self.assertIsNone(download.infer_package_url(too_long_url))
+        too_many_slashes_url = "https://github.com/" + "a/" * 20 + "archive.zip"
+        self.assertIsNone(download.infer_package_url(too_many_slashes_url))
+        control_character_url = "https://files.pythonhosted.org/packages/a%0A-1.0-py3-none-any.whl"
+        self.assertIsNone(download.infer_package_url(control_character_url))
 
     def test_package_create_save_set_usage_policy_from_license(self):
         from policy.models import AssociatedPolicy

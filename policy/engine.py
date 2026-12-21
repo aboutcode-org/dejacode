@@ -56,7 +56,9 @@ def evaluate_rule(rule_type, product, threshold, parameters):
     """
     Evaluate a single rule against a product and record the violation if triggered.
 
-    Returns a 3-tuple: (violation_or_none, created, resolved_count).
+    Returns a 3-tuple: (violation_or_none, is_new, resolved_count).
+    is_new is True when no unresolved violation existed before, including a
+    re-activated one, so integrations are notified of every new detection.
     """
     handler = RULE_REGISTRY[rule_type]
     violation_count = handler.count_violations(product, threshold, parameters)
@@ -64,9 +66,10 @@ def evaluate_rule(rule_type, product, threshold, parameters):
     lookup = {"rule_type": rule_type, "product": product}
 
     if violation_count > 0:
+        is_new = not ProductPolicyViolation.objects.filter(**lookup).unresolved().exists()
         # update_or_create on the unique (rule_type, product) pair so that a previously
         # resolved violation can be re-activated without hitting the unique constraint.
-        violation, created = ProductPolicyViolation.objects.update_or_create(
+        violation, _ = ProductPolicyViolation.objects.update_or_create(
             **lookup,
             defaults={
                 "dataspace": product.dataspace,
@@ -75,7 +78,7 @@ def evaluate_rule(rule_type, product, threshold, parameters):
                 "resolved_date": None,
             },
         )
-        return violation, created, 0
+        return violation, is_new, 0
 
     now = timezone.now()
     resolved_count = (
@@ -95,7 +98,7 @@ def evaluate_rules(product):
     Evaluate all rules in RULE_REGISTRY for the given product.
 
     Returns a 2-tuple: (new_violations, resolved_count).
-    new_violations is a list of newly created ProductPolicyViolation instances.
+    new_violations is a list of newly detected ProductPolicyViolation instances.
     resolved_count is the total number of violations resolved during this run.
     """
     new_violations = []
@@ -118,10 +121,10 @@ def evaluate_rules(product):
             resolved_count += rows
             continue
 
-        violation, created, resolved = evaluate_rule(
+        violation, is_new, resolved = evaluate_rule(
             rule_type, product, config["threshold"], config["parameters"]
         )
-        if created:
+        if is_new:
             new_violations.append(violation)
         resolved_count += resolved
 
