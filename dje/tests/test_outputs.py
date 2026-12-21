@@ -386,6 +386,12 @@ class OutputsTestCase(TestCase):
 
         self.assertJSONEqual(security_advisory_json, expected_location.read_text())
 
+    def test_outputs_get_openvex_vulnerability_without_resource_url(self):
+        vulnerability = make_vulnerability(self.dataspace, advisory_id="ID-0005", resource_url="")
+        openvex_vulnerability = outputs.get_openvex_vulnerability(vulnerability)
+        expected = {"name": "ID-0005", "description": "", "aliases": []}
+        self.assertEqual(expected, openvex_vulnerability)
+
     @mock.patch("dje.outputs.dejacode_version", "1000")
     def test_outputs_get_openvex_document_json(self):
         mock_now = datetime(2024, 12, 19, 12, 0, 0, tzinfo=UTC)

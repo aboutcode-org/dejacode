@@ -493,7 +493,7 @@ def get_openvex_timestamp():
 
 def get_openvex_vulnerability(vulnerability):
     return openvex.Vulnerability(
-        **{"@id": vulnerability.resource_url},
+        **without_none_values(**{"@id": vulnerability.resource_url or None}),
         name=vulnerability.advisory_id,
         description=vulnerability.summary,
         aliases=vulnerability.aliases,
@@ -551,7 +551,7 @@ def get_openvex_document(product):
     return openvex.OpenVEX(
         **{
             "@context": "https://openvex.dev/ns/v0.2.0",
-            "@id": f"OpenVEX-Document-{str(product.uuid)}",
+            "@id": f"urn:uuid:{product.uuid}",
         },
         author=product.dataspace.name,
         timestamp=get_openvex_timestamp(),
