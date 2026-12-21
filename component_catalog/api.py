@@ -15,7 +15,6 @@ from django.http.response import StreamingHttpResponse
 
 import django_filters
 import requests
-from packageurl.contrib import url2purl
 from packageurl.contrib.django.filters import PackageURLFilter
 from rest_framework import serializers
 from rest_framework import status
@@ -36,6 +35,7 @@ from component_catalog.models import Package
 from component_catalog.models import Subcomponent
 from dejacode_toolkit.download import DataCollectionException
 from dejacode_toolkit.download import collect_package_data
+from dejacode_toolkit.download import infer_package_url
 from dejacode_toolkit.scancodeio import ScanCodeIO
 from dje import tasks
 from dje.api import AboutCodeFilesActionMixin
@@ -729,7 +729,7 @@ class PackageSerializer(
             except DataCollectionException:
                 collected_data = {}
 
-            package_url = url2purl.get_purl(download_url)
+            package_url = infer_package_url(download_url)
             if package_url:
                 collected_data.update(package_url.to_dict(encode=True, empty=""))
 
@@ -857,7 +857,7 @@ def collect_create_scan(download_url, user):
     except DataCollectionException:
         return False
 
-    package_url = url2purl.get_purl(download_url)
+    package_url = infer_package_url(download_url)
     if package_url:
         package_data.update(package_url.to_dict(encode=True, empty=""))
 

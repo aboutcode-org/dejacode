@@ -47,7 +47,6 @@ from cyclonedx.model import license as cyclonedx_license
 from license_expression import ExpressionError
 from packageurl import PackageURL
 from packageurl.contrib import purl2url
-from packageurl.contrib import url2purl
 from packageurl.contrib.django.models import PackageURLMixin
 from packageurl.contrib.django.models import PackageURLQuerySetMixin
 from packageurl.contrib.django.utils import purl_to_lookups
@@ -2231,7 +2230,7 @@ class Package(
         if any(skip_conditions):
             return
 
-        package_url = url2purl.get_purl(self.download_url)
+        package_url = download.infer_package_url(self.download_url)
         if not package_url or str(package_url) == str(self.package_url):
             return
 
@@ -2557,7 +2556,7 @@ class Package(
             existing_packages = scoped_packages_qs.for_package_url(url, exact_match=True)
         else:
             download_url = url
-            package_url = url2purl.get_purl(url)
+            package_url = download.infer_package_url(url)
             existing_packages = scoped_packages_qs.filter(download_url=url)
 
         if existing_packages:
@@ -2577,7 +2576,14 @@ class Package(
             package_for_match.set_package_url(package_url)
             purldb_entries = package_for_match.get_purldb_entries(user)
             # Look for one with the same exact purl in that case
-            if purldb_entry := pick_purldb_entry(purldb_entries, purl=url):
+            purldb_entry = pick_purldb_entry(purldb_entries, purl=url)
+            # A purl inferred from a lookalike or ambiguous URL can match another artifact.
+            is_other_artifact = (
+                purldb_entry and not is_purl_str(url) and purldb_entry.get("download_url") != url
+            )
+            if is_other_artifact:
+                purldb_entry = None
+            if purldb_entry:
                 cls.clean_purldb_entry(purldb_entry)
                 package_data.update(purldb_entry)
 

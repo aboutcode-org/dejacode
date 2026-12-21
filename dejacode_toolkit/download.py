@@ -18,6 +18,7 @@ from django.utils.http import parse_header_parameters
 import requests
 from packageurl import PackageURL
 from packageurl.contrib import purl2url
+from packageurl.contrib import url2purl
 
 CONTENT_MAX_LENGTH = 536870912  # 512 MB
 CONTENT_CHUNK_SIZE = 1048576  # 1 MB
@@ -25,6 +26,11 @@ DEFAULT_TIMEOUT = 5
 
 # Some sites (e.g. crates.io) reject requests without an identifying User-Agent.
 USER_AGENT = "DejaCode (https://github.com/aboutcode-org/dejacode)"
+
+# The url2purl regular expressions backtrack excessively on long URLs, URLs with
+# many path segments, and URLs with control characters once percent-decoded.
+PURL_INFERENCE_MAX_URL_LENGTH = 512
+PURL_INFERENCE_MAX_SLASH_COUNT = 16
 
 
 class DataCollectionException(Exception):
@@ -185,3 +191,15 @@ def infer_download_url(purl):
     if purl_data.type == "pypi":
         with suppress(Exception):
             return PyPIFetcher.get_download_url(purl_str, preferred_type="sdist")
+
+
+def infer_package_url(url):
+    """Return the PackageURL inferred from ``url``, when simple enough to parse in bounded time."""
+    decoded_url = unquote(url)
+    is_safe_for_inference = (
+        len(url) <= PURL_INFERENCE_MAX_URL_LENGTH
+        and decoded_url.count("/") <= PURL_INFERENCE_MAX_SLASH_COUNT
+        and decoded_url.isprintable()
+    )
+    if is_safe_for_inference:
+        return url2purl.get_purl(url)
