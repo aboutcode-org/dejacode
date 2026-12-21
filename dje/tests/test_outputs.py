@@ -19,7 +19,6 @@ from cyclonedx.model import bom as cyclonedx_bom
 from component_catalog.tests import make_component
 from component_catalog.tests import make_package
 from dejacode import __version__ as dejacode_version
-from dejacode_toolkit import openvex
 from dje import outputs
 from dje.models import Dataspace
 from dje.tests import create_superuser
@@ -330,10 +329,10 @@ class OutputsTestCase(TestCase):
 
         product_status, _, _ = outputs.get_csaf_vulnerability_product_status(vulnerability)
         expected = {"under_investigation": ["CSAFPID-0001"]}
-        self.assertEqual(expected, product_status.model_dump(mode="json", exclude_none=True))
+        self.assertEqual(expected, product_status)
 
         statement = outputs.get_openvex_statement(vulnerability)
-        self.assertEqual(openvex.Status.under_investigation, statement.status)
+        self.assertEqual("under_investigation", statement["status"])
 
     def test_outputs_get_cyclonedx_bom_json(self):
         bom = outputs.get_cyclonedx_bom(instance=self.product1, user=self.super_user)
@@ -379,7 +378,7 @@ class OutputsTestCase(TestCase):
             mock_datetime.side_effect = lambda *args, **kwargs: datetime(*args, **kwargs)
             security_advisory = outputs.get_csaf_security_advisory(self.product1)
 
-        security_advisory_json = security_advisory.model_dump_json(indent=2, exclude_none=True)
+        security_advisory_json = json.dumps(security_advisory, indent=2, ensure_ascii=False)
 
         expected_location = self.data / "csaf_security_advisory.csaf.json"
         # if True:
@@ -397,6 +396,6 @@ class OutputsTestCase(TestCase):
 
         expected_location = self.data / "openvex_document.json"
         # if True:
-        #     expected_location.write_bytes(openvex_document_json)
+        #     expected_location.write_text(openvex_document_json)
 
         self.assertJSONEqual(openvex_document_json, expected_location.read_text())
