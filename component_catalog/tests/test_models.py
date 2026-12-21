@@ -54,6 +54,7 @@ from dje.tests import add_perm
 from dje.tests import create_admin
 from dje.tests import create_superuser
 from dje.tests import create_user
+from dje.tests import make_raw_response
 from license_library.models import License
 from license_library.models import LicenseAssignedTag
 from license_library.models import LicenseChoice
@@ -2567,6 +2568,27 @@ class ComponentCatalogModelsTestCase(TestCase):
         _, peak_memory = tracemalloc.get_traced_memory()
 
         self.assertLess(peak_memory, 8 * 1024 * 1024)
+
+    @mock.patch("requests.adapters.HTTPAdapter.send", autospec=True)
+    def test_collect_package_data_does_not_read_redirect_content(self, mock_send):
+        raw_responses = []
+
+        def send(adapter, request, **kwargs):
+            if request.url.endswith("/a.zip"):
+                raw = make_raw_response(b"\x00" * 1024, status=302, headers={"location": "/b.zip"})
+            else:
+                raw = make_raw_response(b"\x00")
+            raw_responses.append(raw)
+            return adapter.build_response(request, raw)
+
+        mock_send.side_effect = send
+        package_data = collect_package_data("http://domain.com/a.zip")
+
+        self.assertEqual("b.zip", package_data["filename"])
+        self.assertEqual(1, package_data["size"])
+        redirect_raw_response = raw_responses[0]
+        self.assertEqual(0, redirect_raw_response.tell())
+        self.assertTrue(redirect_raw_response.closed)
 
     @mock.patch("requests.get")
     def test_collect_package_data_user_agent(self, mock_get):

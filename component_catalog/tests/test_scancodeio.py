@@ -64,9 +64,12 @@ class ScanCodeIOTestCase(TestCase):
         self.assertEqual(str(file_location), upload_file.name)
         self.assertTrue(upload_file.closed)
 
+    @mock.patch("requests.get")
     @mock.patch("requests.head")
     @mock.patch("dejacode_toolkit.scancodeio.ScanCodeIO.submit_scan")
-    def test_scancodeio_submit_scan_task(self, mock_submit_scan, mock_request_head):
+    def test_scancodeio_submit_scan_task(
+        self, mock_submit_scan, mock_request_head, mock_request_get
+    ):
         user_uuid = self.super_user.uuid
         dataspace_uuid = self.super_user.dataspace.uuid
 
@@ -75,11 +78,16 @@ class ScanCodeIOTestCase(TestCase):
         self.assertEqual([], mock_submit_scan.mock_calls)
 
         uris = {
-            "http://okurl.com": mock.Mock(status_code=200),
-            "https://okurl2.com": mock.Mock(status_code=200),
-            "http://private_url.com": mock.Mock(status_code=404),
+            "http://okurl.com": mock.MagicMock(status_code=200),
+            "https://okurl2.com": mock.MagicMock(status_code=200),
+            "http://private_url.com": mock.MagicMock(status_code=404),
         }
-        mock_request_head.side_effect = lambda arg, allow_redirects: uris[arg]
+
+        def get_response(url, **kwargs):
+            return uris[url]
+
+        mock_request_head.side_effect = get_response
+        mock_request_get.side_effect = get_response
         scancodeio_submit_scan(list(uris.keys()), user_uuid, dataspace_uuid)
 
         expected = [

@@ -43,6 +43,9 @@ from openpyxl.styles import Side
 from openpyxl.utils import get_column_letter
 from packageurl import PackageURL
 
+from dejacode_toolkit.download import DEFAULT_TIMEOUT
+from dejacode_toolkit.download import close_redirect_response
+
 
 def has_permission(model, user, action):
     """Return True is the `user` has the Permission for the given action of the model."""
@@ -560,11 +563,19 @@ def is_available(url):
     """
     for request_method in (requests.head, requests.get):
         try:
-            response = request_method(url, allow_redirects=True)
+            response = request_method(
+                url,
+                allow_redirects=True,
+                stream=True,
+                timeout=DEFAULT_TIMEOUT,
+                hooks={"response": close_redirect_response},
+            )
         except requests.RequestException:
             return False
-        if response.status_code == 200:
-            return True
+        # Only the status code is needed: close without reading the content.
+        with response:
+            if response.status_code == 200:
+                return True
     return False
 
 
