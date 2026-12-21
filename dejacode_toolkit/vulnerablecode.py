@@ -114,7 +114,7 @@ class VulnerableCode(BaseService):
 
 def get_plain_purl(purl_str):
     """Remove the PURL qualifiers and subpath from the search lookups."""
-    return purl_str.split("?")[0]
+    return purl_str.split("#")[0].split("?")[0]
 
 
 def get_plain_purls(packages):

@@ -18,6 +18,7 @@ from urllib3.response import HTTPResponse
 from urllib3.util.retry import Retry
 
 from dejacode_toolkit.vulnerablecode import VulnerableCode
+from dejacode_toolkit.vulnerablecode import get_plain_purl
 
 
 def make_dataspace(vulnerablecode_url="https://public.vulnerablecode.io"):
@@ -64,6 +65,13 @@ class VulnerableCodenTestCase(TestCase):
         mock_bulk_search.return_value = {"count": 1, "results": ["same server"]}
         self.assertEqual(["same server"], same_server.get_vulnerabilities_by_purl(purl))
         self.assertEqual(3, mock_bulk_search.call_count)
+
+    def test_vulnerablecode_get_plain_purl(self):
+        purl = "pkg:npm/example@1.0.0"
+        self.assertEqual(purl, get_plain_purl(purl))
+        self.assertEqual(purl, get_plain_purl(f"{purl}#src"))
+        self.assertEqual(purl, get_plain_purl(f"{purl}?qual=1"))
+        self.assertEqual(purl, get_plain_purl(f"{purl}?qual=1#src"))
 
     def test_advisory_todos_url(self):
         expected = "https://public.vulnerablecode.io/advisories/todos/"

@@ -720,7 +720,7 @@ def get_plain_purl(purl_str):
     """Remove the qualifiers and subpath from the `purl_str```."""
     if not purl_str:
         return ""
-    return purl_str.split("?")[0]
+    return purl_str.split("#")[0].split("?")[0]
 
 
 def plain_purls_equal(purl1, purl2):

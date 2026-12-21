@@ -608,6 +608,7 @@ class DJEUtilsTestCase(TestCase):
         self.assertEqual(
             "pkg:npm/is-npm@1.0.0", get_plain_purl("pkg:npm/is-npm@1.0.0?qualifier=1#frament")
         )
+        self.assertEqual("pkg:npm/is-npm@1.0.0", get_plain_purl("pkg:npm/is-npm@1.0.0#src"))
 
     def test_utils_plain_purls_equal(self):
         purl1 = "pkg:npm/is-npm@1.0.0"
@@ -615,6 +616,10 @@ class DJEUtilsTestCase(TestCase):
         self.assertTrue(plain_purls_equal(purl1, purl2))
 
         purl1 = "pkg:npm/is-npm@1.0.0?qual=1#subpath"
+        purl2 = "pkg:npm/is-npm@1.0.0"
+        self.assertTrue(plain_purls_equal(purl1, purl2))
+
+        purl1 = "pkg:npm/is-npm@1.0.0#subpath"
         purl2 = "pkg:npm/is-npm@1.0.0"
         self.assertTrue(plain_purls_equal(purl1, purl2))
 
