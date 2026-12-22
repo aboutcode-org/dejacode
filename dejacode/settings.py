@@ -734,6 +734,9 @@ URLIZE_ASSUME_HTTPS = env.bool("DEJACODE_URLIZE_ASSUME_HTTPS", default=True)
 # Default to 5 seconds.
 DEJACODE_INTEGRATION_REQUESTS_TIMEOUT = env.int("DEJACODE_INTEGRATION_REQUESTS_TIMEOUT", default=5)
 VULNERABLECODE_USER_AGENT = env.str("VULNERABLECODE_USER_AGENT", default="VCIO_API_AGENT")
+# Private network hosts, as "host" or "host:port", that package downloads and webhooks
+# can reach. Other private, loopback, and link-local addresses are refused.
+DEJACODE_ALLOWED_PRIVATE_HOSTS = env.list("DEJACODE_ALLOWED_PRIVATE_HOSTS", default=[])
 CREATE_DEPENDENCIES_DEFAULT = env.bool("CREATE_DEPENDENCIES_DEFAULT", default=True)
 
 

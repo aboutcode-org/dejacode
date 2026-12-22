@@ -203,6 +203,38 @@ True.
 
     CLAMD_ENABLED=True
 
+.. _dejacode_settings_allowed_private_hosts:
+
+DEJACODE_ALLOWED_PRIVATE_HOSTS
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Package downloads from a Download URL, their availability check before a scan, and
+webhook deliveries only connect to public addresses, including after a redirect.
+Private, loopback, link-local, and other non-public addresses are refused.
+
+To download packages from a repository on your private network, such as an internal
+Artifactory or Nexus, or to deliver webhooks to an internal service, list its host,
+optionally followed by a port, separated by commas::
+
+    DEJACODE_ALLOWED_PRIVATE_HOSTS=artifactory.internal,10.0.0.5:8081
+
+An entry without port only allows the default HTTP and HTTPS ports (80 and 443).
+
+.. warning::
+    The users of all Dataspaces can reach a listed host, with any path, through
+    the Download URL of a package. List the most specific address: a service that
+    requires authentication, rather than a reverse proxy serving several
+    applications on the same host and port.
+
+.. note::
+    When a proxy is configured with the ``HTTP_PROXY`` and ``HTTPS_PROXY``
+    environment variables, the connection check applies to the proxy address: list
+    the proxy host when it is private. The proxy resolves the target host itself,
+    so its own policy must block the private addresses.
+
+The AboutCode integrations (ScanCode.io, PurlDB, VulnerableCode) and the issue tracker
+integrations are not affected by this setting.
+
 TIME_ZONE
 ^^^^^^^^^
 
