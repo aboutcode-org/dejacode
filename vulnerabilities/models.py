@@ -560,6 +560,19 @@ class AffectedByVulnerabilityMixin(models.Model):
         return vulnerabilities
 
 
+class VulnerabilityAnalysisQuerySet(ProductSecuredQuerySet):
+    def reset_to_triage(self, **extra_fields):
+        """Put the analyses back in triage, as they were made for another artifact."""
+        return self.update(
+            state=self.model.State.IN_TRIAGE,
+            justification="",
+            responses=[],
+            is_reachable=None,
+            last_updated=timezone.now(),
+            **extra_fields,
+        )
+
+
 class VulnerabilityAnalysis(
     VulnerabilityAnalysisMixin,
     HistoryUserFieldsMixin,
@@ -608,7 +621,7 @@ class VulnerabilityAnalysis(
         ),
     )
 
-    objects = DataspacedManager.from_queryset(ProductSecuredQuerySet)()
+    objects = DataspacedManager.from_queryset(VulnerabilityAnalysisQuerySet)()
 
     class Meta:
         unique_together = (("product_package", "vulnerability"), ("dataspace", "uuid"))

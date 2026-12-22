@@ -27,6 +27,7 @@ from django.urls import reverse
 import license_expression
 import requests
 from license_expression import Licensing
+from packageurl import PackageURL
 from urllib3 import HTTPResponse
 from urllib3.exceptions import ProtocolError
 
@@ -65,6 +66,9 @@ from license_library.models import LicenseChoice
 from license_library.models import LicenseTag
 from organization.models import Owner
 from product_portfolio.tests import make_product
+from vulnerabilities.models import VulnerabilityAnalysis
+from vulnerabilities.tests import make_vulnerability
+from vulnerabilities.tests import make_vulnerability_analysis
 
 
 class ComponentCatalogModelsTestCase(TestCase):
@@ -1547,6 +1551,55 @@ class ComponentCatalogModelsTestCase(TestCase):
             Package.create_from_url(url="pkg:pypi/django@5.2", user=self.user, deadline=100)
 
         mock_get.assert_not_called()
+
+    def test_package_model_save_artifact_change_resets_vulnerability_analyses(self):
+        package = make_package(
+            self.dataspace, package_url="pkg:pypi/django@1.0", download_url="https://a.b/1.0.zip"
+        )
+        product = make_product(self.dataspace, inventory=[package])
+        vulnerability = make_vulnerability(self.dataspace, affecting=[package])
+        analysis = make_vulnerability_analysis(
+            product.productpackages.get(),
+            vulnerability,
+            state=VulnerabilityAnalysis.State.NOT_AFFECTED,
+            justification=VulnerabilityAnalysis.Justification.CODE_NOT_REACHABLE,
+            detail="Reviewed the 1.0 artifact",
+            is_reachable=False,
+        )
+        reviewed_date = analysis.last_updated
+
+        package.description = "Descriptive change"
+        package.sha256 = "a" * 64
+        package.save()
+        analysis.refresh_from_db()
+        self.assertEqual(VulnerabilityAnalysis.State.NOT_AFFECTED, analysis.state)
+
+        package.version = "2.0"
+        package.save(update_fields=["description"])
+        analysis.refresh_from_db()
+        self.assertEqual(VulnerabilityAnalysis.State.NOT_AFFECTED, analysis.state)
+
+        package.last_modified_by = self.user
+        package.save()
+        analysis.refresh_from_db()
+        self.assertEqual(VulnerabilityAnalysis.State.IN_TRIAGE, analysis.state)
+        self.assertEqual(self.user, analysis.last_modified_by)
+        self.assertEqual("", analysis.justification)
+        self.assertIsNone(analysis.is_reachable)
+        self.assertEqual([], analysis.responses)
+        self.assertEqual("Reviewed the 1.0 artifact", analysis.detail)
+        self.assertGreater(analysis.last_updated, reviewed_date)
+
+        # Overwriting the Package URL from the download URL bypasses save().
+        VulnerabilityAnalysis.objects.filter(pk=analysis.pk).update(
+            state=VulnerabilityAnalysis.State.NOT_AFFECTED
+        )
+        package.refresh_from_db()
+        with mock.patch("dejacode_toolkit.download.infer_package_url") as mock_infer:
+            mock_infer.return_value = PackageURL.from_string("pkg:pypi/django@3.0")
+            package.update_package_url(user=None, overwrite=True)
+        analysis.refresh_from_db()
+        self.assertEqual(VulnerabilityAnalysis.State.IN_TRIAGE, analysis.state)
 
     def test_package_model_create_from_url_already_exists_message_escapes_url(self):
         download_url = "https://dejacode.com/<img src=x>.zip"
