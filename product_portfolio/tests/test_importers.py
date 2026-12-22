@@ -43,7 +43,11 @@ from product_portfolio.models import ProductItemPurpose
 from product_portfolio.models import ProductPackage
 from product_portfolio.models import ProductRelationStatus
 from product_portfolio.models import ScanCodeProject
+from product_portfolio.tests import make_product
+from product_portfolio.tests import make_product_package
 from vulnerabilities.models import VulnerabilityAnalysis
+from vulnerabilities.tests import make_vulnerability
+from vulnerabilities.tests import make_vulnerability_analysis
 
 
 class ProductRelationImporterTestCase(TestCase):
@@ -1642,6 +1646,54 @@ class ProductImportFromScanTestCase(TestCase):
         self.assertEqual("code_not_present", analysis.justification)
         self.assertEqual("AAAA", analysis.detail)
         self.assertEqual(["can_not_fix", "update"], analysis.responses)
+
+    @mock.patch("dejacode_toolkit.scancodeio.ScanCodeIO.fetch_project_dependencies")
+    @mock.patch("dejacode_toolkit.scancodeio.ScanCodeIO.fetch_project_packages")
+    def test_product_portfolio_import_packages_from_scio_importer_vex_analysis_ignores_id(
+        self, mock_fetch_packages, mock_fetch_dependencies
+    ):
+        other_dataspace = Dataspace.objects.create(name="other")
+        other_analysis = make_vulnerability_analysis(
+            product_package=make_product_package(make_product(other_dataspace)),
+            vulnerability=make_vulnerability(other_dataspace),
+            detail="other",
+        )
+        mock_fetch_packages.return_value = [
+            {
+                "purl": "pkg:maven/abc/abc@1.0",
+                "type": "maven",
+                "namespace": "abc",
+                "name": "abc",
+                "version": "1.0",
+                "affected_by_vulnerabilities": [
+                    {
+                        "id": "ID-0001",
+                        "cdx_vulnerability_data": {
+                            "analysis": {
+                                "id": other_analysis.id,
+                                "created_date": "2024-01-01T00:00:00Z",
+                                "first_issued": "2024-01-01T00:00:00Z",
+                                "detail": "AAAA",
+                            },
+                        },
+                    }
+                ],
+            }
+        ]
+
+        importer = ImportPackageFromScanCodeIO(
+            user=self.super_user,
+            project_uuid=uuid.uuid4(),
+            product=self.product1,
+        )
+        importer.save()
+
+        analysis = VulnerabilityAnalysis.objects.get(product=self.product1)
+        self.assertNotEqual(other_analysis.id, analysis.id)
+        self.assertEqual("AAAA", analysis.detail)
+        other_analysis.refresh_from_db()
+        self.assertEqual(other_dataspace, other_analysis.dataspace)
+        self.assertEqual("other", other_analysis.detail)
 
     @mock.patch("dejacode_toolkit.scancodeio.ScanCodeIO.fetch_project_dependencies")
     @mock.patch("dejacode_toolkit.scancodeio.ScanCodeIO.fetch_project_packages")

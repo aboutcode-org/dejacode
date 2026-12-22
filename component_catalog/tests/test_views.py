@@ -1871,7 +1871,7 @@ class PackageUserViewsTestCase(MaxQueryMixin, TestCase):
         mock_collect.assert_not_called()
 
     @mock.patch("dejacode_toolkit.download.time")
-    @mock.patch("requests.get")
+    @mock.patch("requests.Session.get")
     def test_package_create_ajax_view_shares_download_deadline(self, mock_get, mock_time):
         package_add_url = reverse("component_catalog:package_add_urls")
         self.client.login(username=self.super_user.username, password="secret")

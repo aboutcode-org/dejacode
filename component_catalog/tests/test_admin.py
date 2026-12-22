@@ -2476,7 +2476,7 @@ class PackageDataCollectionTestCase(TransactionTestCase):
         )
 
     @mock.patch("dejacode_toolkit.download.time")
-    @mock.patch("requests.get")
+    @mock.patch("requests.Session.get")
     def test_package_admin_collect_data_action_shares_download_deadline(self, mock_get, mock_time):
         self.client.login(username="test", password="secret")
         package1 = Package.objects.create(
@@ -2499,7 +2499,7 @@ class PackageDataCollectionTestCase(TransactionTestCase):
         package2.refresh_from_db()
         self.assertEqual({0, None}, {package1.size, package2.size})
 
-    @mock.patch("requests.get")
+    @mock.patch("requests.Session.get")
     def test_package_changeform_save_and_collect_data_on_addition(self, mock_get):
         self.client.login(username="test", password="secret")
 

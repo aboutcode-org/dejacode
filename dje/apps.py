@@ -13,6 +13,8 @@ from django.utils.translation import gettext_lazy as _
 
 import yaml
 
+from dejacode_toolkit.public_address import get_allowed_private_addresses
+
 logger = logging.getLogger(__name__)
 
 
@@ -56,3 +58,6 @@ class DejaCodeConfig(AppConfig):
             from dje.notification import notify_on_user_added_or_updated
 
             post_save.connect(notify_on_user_added_or_updated, sender=get_user_model())
+
+        # Raise while loading on an invalid entry, to warn the system administrators.
+        get_allowed_private_addresses()

@@ -16,6 +16,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.db.models.functions import Lower
 from django.http import QueryDict
 from django.test import TestCase
+from django.test import override_settings
 from django.test.client import RequestFactory
 from django.urls import ResolverMatch
 from django.urls import resolve
@@ -27,6 +28,7 @@ from dejacode_toolkit.utils import md5
 from dejacode_toolkit.utils import sha1
 from dje.copier import copy_object
 from dje.models import Dataspace
+from dje.tests import local_http_server
 from dje.tests import make_raw_response
 from dje.utils import class_wrap
 from dje.utils import clone_related_objects
@@ -517,8 +519,8 @@ class DJEUtilsTestCase(TestCase):
             request = factory.request(HTTP_REFERER=referer)
             self.assertEqual(expected, get_safe_referer(request), msg=referer)
 
-    @mock.patch("dje.utils.requests.get")
-    @mock.patch("dje.utils.requests.head")
+    @mock.patch("requests.Session.get")
+    @mock.patch("requests.Session.head")
     def test_utils_is_available_download_url(self, mock_head, mock_get):
         url = "https://available.nexb"
 
@@ -557,6 +559,18 @@ class DJEUtilsTestCase(TestCase):
             self.assertEqual(0, raw_response.tell())
             self.assertTrue(raw_response.closed)
         self.assertEqual(DEFAULT_TIMEOUT, mock_send.call_args.kwargs["timeout"])
+
+    def test_utils_is_available_refuses_private_address(self):
+        with local_http_server() as server:
+            self.assertFalse(is_available(server.url))
+        self.assertEqual([], server.request_paths)
+
+        with (
+            local_http_server() as server,
+            override_settings(DEJACODE_ALLOWED_PRIVATE_HOSTS=[server.allowed_entry]),
+        ):
+            self.assertTrue(is_available(server.url))
+        self.assertEqual(["/"], server.request_paths)
 
     def test_utils_get_zipfile(self):
         files = [

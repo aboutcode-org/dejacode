@@ -7,6 +7,7 @@
 #
 
 import hashlib
+import logging
 import time
 from contextlib import suppress
 from functools import partial
@@ -22,6 +23,10 @@ import urllib3
 from packageurl import PackageURL
 from packageurl.contrib import purl2url
 from packageurl.contrib import url2purl
+
+from dejacode_toolkit.public_address import get_public_address_session
+
+logger = logging.getLogger("dejacode_toolkit")
 
 CONTENT_MAX_LENGTH = 536870912  # 512 MB
 CONTENT_CHUNK_SIZE = 1048576  # 1 MB
@@ -102,20 +107,26 @@ def collect_package_data(url, deadline=None):
     headers = {"User-Agent": USER_AGENT, "Accept-Encoding": "identity"}
 
     try:
-        response = requests.get(
-            url,
-            headers=headers,
-            timeout=DEFAULT_TIMEOUT,
-            stream=True,
-            hooks={
-                "response": [
-                    close_redirect_response,
-                    partial(check_redirect_deadline, deadline=deadline, url=url),
-                ]
-            },
-        )
-    except (TimeoutError, requests.RequestException) as e:
-        raise DataCollectionException(e)
+        with get_public_address_session() as session:
+            response = session.get(
+                url,
+                headers=headers,
+                timeout=DEFAULT_TIMEOUT,
+                stream=True,
+                hooks={
+                    "response": [
+                        close_redirect_response,
+                        partial(check_redirect_deadline, deadline=deadline, url=url),
+                    ]
+                },
+            )
+    except (TimeoutError, requests.ConnectionError, requests.Timeout) as error:
+        # The error details, returned to the user, would tell which internal hosts and ports
+        # are reachable.
+        logger.info(f"Could not download content: {error}")
+        raise DataCollectionException(f"Could not download content: {url}")
+    except requests.RequestException as error:
+        raise DataCollectionException(error)
 
     if response.status_code != 200:
         raise DataCollectionException(f"Could not download content: {url}")

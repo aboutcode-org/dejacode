@@ -6,11 +6,14 @@
 # See https://aboutcode.org for more information about AboutCode FOSS projects.
 #
 
+import http.server
 import io
 import random
 import re
 import string
 import sys
+import threading
+from contextlib import contextmanager
 from importlib import reload
 
 from django.conf import settings
@@ -143,6 +146,46 @@ def make_raw_response(content, status=200, headers=None):
         status=status,
         preload_content=False,
     )
+
+
+class LocalHTTPRequestHandler(http.server.BaseHTTPRequestHandler):
+    """Answer every request with the status and headers of its server, and record its path."""
+
+    def handle_request(self):
+        self.server.request_paths.append(self.path)
+        # An unread request body makes the socket close reset the connection.
+        self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        self.send_response(self.server.response_status)
+        for name, value in self.server.response_headers.items():
+            self.send_header(name, value)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    do_HEAD = handle_request
+    do_GET = handle_request
+    do_POST = handle_request
+
+    def log_message(self, format, *args):
+        """Keep the test output quiet."""
+
+
+@contextmanager
+def local_http_server(status=200, headers=None):
+    """Yield an HTTP server running in a thread on the loopback address."""
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), LocalHTTPRequestHandler)
+    server.response_status = status
+    server.response_headers = headers or {}
+    server.request_paths = []
+    server.url = f"http://127.0.0.1:{server.server_port}"
+    server.allowed_entry = f"127.0.0.1:{server.server_port}"
+    thread = threading.Thread(target=server.serve_forever)
+    thread.start()
+    try:
+        yield server
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
 
 
 def wrap_as_temp_uploaded_file(file_path):

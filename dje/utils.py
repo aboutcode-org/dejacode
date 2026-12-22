@@ -45,6 +45,7 @@ from packageurl import PackageURL
 
 from dejacode_toolkit.download import DEFAULT_TIMEOUT
 from dejacode_toolkit.download import close_redirect_response
+from dejacode_toolkit.public_address import get_public_address_session
 
 
 def has_permission(model, user, action):
@@ -561,21 +562,22 @@ def is_available(url):
     Sometimes HEAD are not supported by the target webserver,
     we fallback to a regular GET request in that case.
     """
-    for request_method in (requests.head, requests.get):
-        try:
-            response = request_method(
-                url,
-                allow_redirects=True,
-                stream=True,
-                timeout=DEFAULT_TIMEOUT,
-                hooks={"response": close_redirect_response},
-            )
-        except requests.RequestException:
-            return False
-        # Only the status code is needed: close without reading the content.
-        with response:
-            if response.status_code == 200:
-                return True
+    with get_public_address_session() as session:
+        for request_method in (session.head, session.get):
+            try:
+                response = request_method(
+                    url,
+                    allow_redirects=True,
+                    stream=True,
+                    timeout=DEFAULT_TIMEOUT,
+                    hooks={"response": close_redirect_response},
+                )
+            except requests.RequestException:
+                return False
+            # Only the status code is needed: close without reading the content.
+            with response:
+                if response.status_code == 200:
+                    return True
     return False
 
 

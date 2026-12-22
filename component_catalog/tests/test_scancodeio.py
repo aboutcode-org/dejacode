@@ -64,12 +64,14 @@ class ScanCodeIOTestCase(TestCase):
         self.assertEqual(str(file_location), upload_file.name)
         self.assertTrue(upload_file.closed)
 
-    @mock.patch("requests.get")
-    @mock.patch("requests.head")
+    @mock.patch("requests.Session.get")
+    @mock.patch("requests.Session.head")
+    @mock.patch("dejacode_toolkit.scancodeio.ScanCodeIO.get_project_info")
     @mock.patch("dejacode_toolkit.scancodeio.ScanCodeIO.submit_scan")
     def test_scancodeio_submit_scan_task(
-        self, mock_submit_scan, mock_request_head, mock_request_get
+        self, mock_submit_scan, mock_get_project_info, mock_request_head, mock_request_get
     ):
+        mock_get_project_info.return_value = None
         user_uuid = self.super_user.uuid
         dataspace_uuid = self.super_user.dataspace.uuid
 

@@ -76,6 +76,10 @@ class AbstractWebhookSubscription(models.Model):
         """Return the HTTP headers to include in the Webhook request."""
         return {"Content-Type": "application/json"}
 
+    def get_request_session(self):
+        """Return the Requests session used to send the Webhook request."""
+        return requests.Session()
+
     def deliver(self, context, timeout=10, payload_override=None):
         """Deliver this Webhook by sending a POST request to the target_url."""
         logger.info(f"Delivering Webhook {self.uuid}")
@@ -98,12 +102,13 @@ class AbstractWebhookSubscription(models.Model):
         delivery = self.create_delivery(payload, context)
 
         try:
-            response = requests.post(
-                url=self.target_url,
-                data=json.dumps(payload, cls=DjangoJSONEncoder),
-                headers=self.get_headers(),
-                timeout=timeout,
-            )
+            with self.get_request_session() as session:
+                response = session.post(
+                    url=self.target_url,
+                    data=json.dumps(payload, cls=DjangoJSONEncoder),
+                    headers=self.get_headers(),
+                    timeout=timeout,
+                )
         except requests.exceptions.RequestException as exception:
             logger.error(exception)
             delivery.delivery_error = str(exception)

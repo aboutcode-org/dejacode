@@ -70,6 +70,8 @@ Webhooks are managed from the **Admin UI**.
 4. Fill in the following fields:
 
    - **Target URL**: The endpoint that will receive the POST requests.
+     A host on a private network must be listed in
+     :ref:`dejacode_settings_allowed_private_hosts`.
    - **Event**: The event name that will trigger the webhook.
    - **Is active**: Enable or disable the webhook.
    - **Extra payload**: Additional JSON data to include in the request body.

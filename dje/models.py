@@ -909,8 +909,9 @@ class DataspacedModel(DataspaceForeignKeyValidationMixin, models.Model):
 
     @classmethod
     def model_fields(cls):
-        """Return the list of fields name available on this model."""
-        return [field.name for field in cls._meta.get_fields()]
+        """Return the list of fields name available on this model, to set from data."""
+        # A primary key from external data would overwrite the row of any Dataspace.
+        return [field.name for field in cls._meta.get_fields() if field is not cls._meta.pk]
 
     @classmethod
     def create_from_data(cls, user, data, validate=False):

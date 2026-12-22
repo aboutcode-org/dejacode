@@ -25,6 +25,7 @@ from product_portfolio.tests import make_product_package
 from vulnerabilities.fetch import fetch_for_packages
 from vulnerabilities.fetch import fetch_from_vulnerablecode
 from vulnerabilities.fetch import notify_vulnerability_data_update
+from vulnerabilities.tests import make_vulnerability
 
 
 class VulnerabilitiesFetchTestCase(TestCase):
@@ -72,6 +73,38 @@ class VulnerabilitiesFetchTestCase(TestCase):
             "Completed in 0 seconds"
         )
         self.assertEqual(expected, buffer.getvalue())
+
+    @mock.patch("dejacode_toolkit.vulnerablecode.VulnerableCode.bulk_search_by_purl")
+    def test_vulnerabilities_fetch_for_packages_ignores_id(self, mock_bulk_search_by_purl):
+        other_dataspace = Dataspace.objects.create(name="other")
+        other_vulnerability = make_vulnerability(dataspace=other_dataspace, summary="other")
+        package1 = make_package(self.dataspace, package_url="pkg:pypi/idna@3.6")
+        mock_bulk_search_by_purl.return_value = {
+            "results": [
+                {
+                    "purl": "pkg:pypi/idna@3.6",
+                    "affected_by_vulnerabilities": [
+                        {
+                            "id": other_vulnerability.id,
+                            "created_date": "2024-01-01T00:00:00Z",
+                            "advisory_id": "PYSEC-2024-60",
+                            "advisory_uid": "pypa/idna/PYSEC-2024-60",
+                            "summary": "summary",
+                        }
+                    ],
+                }
+            ]
+        }
+
+        queryset = Package.objects.scope(self.dataspace)
+        fetch_for_packages(queryset, self.dataspace, batch_size=1, update=True)
+
+        vulnerability = package1.affected_by_vulnerabilities.get()
+        self.assertNotEqual(other_vulnerability.id, vulnerability.id)
+        self.assertEqual(self.dataspace, vulnerability.dataspace)
+        other_vulnerability.refresh_from_db()
+        self.assertEqual(other_dataspace, other_vulnerability.dataspace)
+        self.assertEqual("other", other_vulnerability.summary)
 
     @mock.patch("dejacode_toolkit.vulnerablecode.VulnerableCode.bulk_search_by_purl")
     def test_vulnerabilities_fetch_for_packages(self, mock_bulk_search_by_purl):

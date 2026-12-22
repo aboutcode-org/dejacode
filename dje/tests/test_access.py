@@ -439,7 +439,7 @@ class LoginAttemptsTrackingTestCase(TestCase):
         attempt = AccessAttempt.objects.get(username=credentials["username"])
         self.assertEqual(2, attempt.failures_since_start)
 
-    @mock.patch("requests.post")
+    @mock.patch("requests.Session.post")
     def test_notification_on_unsuccessful_login_attempts(self, method_mock):
         method_mock.return_value = None
         user = create_user(username="real_user", dataspace=self.dataspace)
