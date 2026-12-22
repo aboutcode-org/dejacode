@@ -31,6 +31,7 @@ from component_catalog.models import ComponentStatus
 from component_catalog.models import ComponentType
 from component_catalog.models import Package
 from component_catalog.models import Subcomponent
+from component_catalog.tests import make_slow_download
 from dje.models import Dataspace
 from dje.models import ExternalReference
 from dje.models import ExternalSource
@@ -1101,6 +1102,18 @@ class PackageAPITestCase(MaxQueryMixin, TestCase):
         response = self.client.post(self.package_list_url, data)
         self.assertEqual(status.HTTP_201_CREATED, response.status_code)
 
+    @mock.patch("component_catalog.api.get_collection_deadline")
+    @mock.patch("component_catalog.api.collect_package_data")
+    def test_api_package_endpoint_create_collect_data_deadline(self, mock_collect, mock_deadline):
+        self.client.login(username=self.super_user.username, password="secret")
+        mock_collect.return_value = {"size": 1}
+        mock_deadline.return_value = 100
+        data = {"download_url": "http://url.com/a.zip", "filename": "a.zip", "collect_data": 1}
+
+        response = self.client.post(self.package_list_url, data)
+        self.assertEqual(status.HTTP_201_CREATED, response.status_code)
+        mock_collect.assert_called_once_with("http://url.com/a.zip", 100)
+
     def test_api_package_endpoint_create_identifier_validation(self):
         self.client.login(username="super_user", password="secret")
 
@@ -1443,6 +1456,26 @@ class PackageAPITestCase(MaxQueryMixin, TestCase):
         self.assertEqual(200, response.status_code)
         expected = {"added": ["http://url.com/package.zip"]}
         self.assertEqual(expected, response.json())
+
+        with mock.patch("component_catalog.api.collect_create_scan") as collect:
+            data = {"download_url": [f"http://url.com/{index}.zip" for index in range(51)]}
+            response = self.client.post(add_url, data)
+        self.assertEqual(status.HTTP_400_BAD_REQUEST, response.status_code)
+        self.assertEqual({"download_url": "Too many URLs (Max: 50)."}, response.json())
+        collect.assert_not_called()
+
+    @mock.patch("dejacode_toolkit.download.time")
+    @mock.patch("requests.get")
+    def test_api_package_viewset_add_action_shares_download_deadline(self, mock_get, mock_time):
+        add_url = reverse("api_v2:package-add")
+        self.client.login(username=self.super_user.username, password="secret")
+        mock_get.side_effect = make_slow_download(mock_time)
+        data = {"download_url": ["http://url.com/a.zip", "http://url.com/b.zip"]}
+        response = self.client.post(add_url, data)
+
+        expected = {"added": ["http://url.com/a.zip"], "failed": ["http://url.com/b.zip"]}
+        self.assertEqual(expected, response.json())
+        self.assertEqual(1, mock_get.call_count)
 
     def test_api_package_viewset_about_action(self):
         about_url = reverse("api_v2:package-about", args=[self.package1.uuid])

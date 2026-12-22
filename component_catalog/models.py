@@ -2172,7 +2172,7 @@ class Package(
             term = term.replace(char, " ")
         return term
 
-    def collect_data(self, force_update=False, save=True):
+    def collect_data(self, force_update=False, save=True, deadline=None):
         """
         Download the Package content using the `download_url` to collect the
         md5, sha1, sha256, sha512, size, and filename.
@@ -2199,7 +2199,7 @@ class Package(
             return
 
         try:
-            package_data = download.collect_package_data(self.download_url)
+            package_data = download.collect_package_data(self.download_url, deadline)
         except download.DataCollectionException as e:
             tasks_logger.info(e)
             return
@@ -2533,7 +2533,7 @@ class Package(
         )
 
     @classmethod
-    def create_from_url(cls, url, user):
+    def create_from_url(cls, url, user, deadline=None):
         """
         Create a package from the given URL for the specified user.
 
@@ -2546,6 +2546,9 @@ class Package(
         url = url.strip()
         if not url:
             return
+
+        # Skip the PurlDB and download URL lookups of the URLs left after the deadline.
+        download.check_deadline(deadline, url)
 
         package_data = {}
         scoped_packages_qs = cls.objects.scope(user.dataspace)
@@ -2588,7 +2591,7 @@ class Package(
                 package_data.update(purldb_entry)
 
         if download_url and not purldb_entry:
-            package_data = download.collect_package_data(download_url)
+            package_data = download.collect_package_data(download_url, deadline)
 
         # Check for existing package by hash fields with a single database query
         hash_fields = ["sha512", "sha256", "sha1", "md5"]

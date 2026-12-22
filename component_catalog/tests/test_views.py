@@ -43,6 +43,7 @@ from component_catalog.models import ComponentType
 from component_catalog.models import Package
 from component_catalog.models import Subcomponent
 from component_catalog.tests import make_package
+from component_catalog.tests import make_slow_download
 from component_catalog.views import ComponentAddView
 from component_catalog.views import ComponentListView
 from component_catalog.views import PackageListView
@@ -1857,6 +1858,37 @@ class PackageUserViewsTestCase(MaxQueryMixin, TestCase):
         self.assertFalse(
             Package.objects.filter(download_url=collected_data["download_url"]).exists()
         )
+
+    @mock.patch("dejacode_toolkit.download.collect_package_data")
+    def test_package_create_ajax_view_too_many_urls(self, mock_collect):
+        package_add_url = reverse("component_catalog:package_add_urls")
+        self.client.login(username=self.super_user.username, password="secret")
+        urls = [f"https://url.com/package{index}.zip" for index in range(51)]
+
+        response = self.client.post(package_add_url, {"download_urls": "\n".join(urls)})
+        self.assertEqual(400, response.status_code)
+        self.assertEqual({"error_message": "Too many URLs (Max: 50)."}, response.json())
+        mock_collect.assert_not_called()
+
+    @mock.patch("dejacode_toolkit.download.time")
+    @mock.patch("requests.get")
+    def test_package_create_ajax_view_shares_download_deadline(self, mock_get, mock_time):
+        package_add_url = reverse("component_catalog:package_add_urls")
+        self.client.login(username=self.super_user.username, password="secret")
+        mock_get.side_effect = make_slow_download(mock_time)
+        urls = ["https://url.com/a.zip", "https://url.com/b.zip", "https://url.com/c.zip"]
+        self.client.post(package_add_url, {"download_urls": "\n".join(urls)})
+
+        self.assertEqual(1, mock_get.call_count)
+        self.assertTrue(Package.objects.filter(download_url="https://url.com/a.zip").exists())
+        self.assertFalse(Package.objects.filter(download_url="https://url.com/b.zip").exists())
+        response = self.client.get("/packages/")
+        messages = [str(message) for message in response.context["messages"]]
+        expected = (
+            "Download time limit reached (Max: 60 seconds): https://url.com/b.zip\n"
+            "Download time limit reached (Max: 60 seconds): https://url.com/c.zip"
+        )
+        self.assertIn(expected, messages)
 
     @mock.patch("dejacode_toolkit.download.collect_package_data")
     @mock.patch("dejacode_toolkit.download.infer_download_url")
