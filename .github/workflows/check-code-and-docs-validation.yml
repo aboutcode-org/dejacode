@@ -1,4 +1,4 @@
-name: Check code and docs validation
+name: Lint and docs
 
 on:
   workflow_dispatch:
@@ -7,8 +7,14 @@ on:
     branches:
       - main
 
+# Cancel the run of a previous push to the same pull request, never on main
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   check-code-and-docs-validation:
+    name: Code and documentation
     runs-on: ubuntu-24.04
     permissions:
       contents: read
