@@ -33,8 +33,10 @@ from component_catalog.models import Component
 from component_catalog.models import ComponentKeyword
 from component_catalog.models import Package
 from component_catalog.models import Subcomponent
+from dejacode_toolkit.download import COLLECT_MAX_URLS
 from dejacode_toolkit.download import DataCollectionException
 from dejacode_toolkit.download import collect_package_data
+from dejacode_toolkit.download import get_collection_deadline
 from dejacode_toolkit.download import infer_package_url
 from dejacode_toolkit.scancodeio import ScanCodeIO
 from dje import tasks
@@ -725,7 +727,7 @@ class PackageSerializer(
 
         if collect_data and download_url:
             try:
-                collected_data = collect_package_data(download_url)
+                collected_data = collect_package_data(download_url, get_collection_deadline())
             except DataCollectionException:
                 collected_data = {}
 
@@ -846,14 +848,14 @@ class PackageAPIFilterSet(DataspacedAPIFilterSet):
         )
 
 
-def collect_create_scan(download_url, user):
+def collect_create_scan(download_url, user, deadline):
     dataspace = user.dataspace
     package_qs = Package.objects.filter(download_url=download_url, dataspace=dataspace)
     if package_qs.exists():
         return False
 
     try:
-        package_data = collect_package_data(download_url)
+        package_data = collect_package_data(download_url, deadline)
     except DataCollectionException:
         return False
 
@@ -1028,7 +1030,7 @@ class PackageViewSet(
         """
         Alternative way to add a package providing only its `download_url`.
 
-        Multiple URLs can be submitted through a single request.
+        Multiple URLs can be submitted through a single request, up to 50.
 
         Note that this feature is intended only for publicly available open
         source packages, not your private code.
@@ -1046,10 +1048,15 @@ class PackageViewSet(
             error = {"download_url": "This field is required."}
             return Response(error, status=400)
 
+        if len(download_urls) > COLLECT_MAX_URLS:
+            error = {"download_url": f"Too many URLs (Max: {COLLECT_MAX_URLS})."}
+            return Response(error, status=400)
+
         results = defaultdict(list)
+        deadline = get_collection_deadline()
         for url in download_urls:
             url = url.strip()
-            package = collect_create_scan(url, request.user)
+            package = collect_create_scan(url, request.user, deadline)
             if package:
                 results["added"].append(url)
             else:

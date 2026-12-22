@@ -49,6 +49,7 @@ from component_catalog.views import PackageAddToProductAdminView
 from component_catalog.views import SetComponentPolicyView
 from component_catalog.views import SetPackagePolicyView
 from component_catalog.views import SetSubcomponentPolicyView
+from dejacode_toolkit.download import get_collection_deadline
 from dje.admin import ChangelistPopupPermissionMixin
 from dje.admin import DataspacedAdmin
 from dje.admin import ExternalReferenceInline
@@ -1044,10 +1045,11 @@ class PackageAdmin(
             return
 
         update_count = 0
+        deadline = get_collection_deadline()
         for package in queryset:
             serialized_data = package.as_json()
             # Not running as async to message user on completion.
-            update_fields = package.collect_data(save=False)
+            update_fields = package.collect_data(save=False, deadline=deadline)
             if update_fields:
                 package.last_modified_by = request.user
                 package.save()
@@ -1060,7 +1062,10 @@ class PackageAdmin(
         if update_count:
             msg += f"<br>{update_count} package(s) updated"
         if not_updated:
-            msg += f"<br>{not_updated} package(s) NOT updated (data already set or URL unavailable)"
+            msg += (
+                f"<br>{not_updated} package(s) NOT updated"
+                " (data already set, URL unavailable, or time limit reached)"
+            )
 
         self.message_user(request, mark_safe(msg), messages.SUCCESS)
 

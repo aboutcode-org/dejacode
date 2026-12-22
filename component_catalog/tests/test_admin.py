@@ -12,6 +12,7 @@ import urllib
 import uuid
 from unittest import mock
 
+from django.contrib.admin.helpers import ACTION_CHECKBOX_NAME
 from django.contrib.admin.options import IS_POPUP_VAR
 from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
@@ -36,6 +37,7 @@ from component_catalog.models import PackageAssignedLicense
 from component_catalog.models import Subcomponent
 from component_catalog.tests import make_download_response
 from component_catalog.tests import make_package
+from component_catalog.tests import make_slow_download
 from dje.copier import copy_object
 from dje.filters import DataspaceFilter
 from dje.models import Dataspace
@@ -2472,6 +2474,30 @@ class PackageDataCollectionTestCase(TransactionTestCase):
         self.user = get_user_model().objects.create_superuser(
             "test", "test@test.com", "secret", self.dataspace1
         )
+
+    @mock.patch("dejacode_toolkit.download.time")
+    @mock.patch("requests.get")
+    def test_package_admin_collect_data_action_shares_download_deadline(self, mock_get, mock_time):
+        self.client.login(username="test", password="secret")
+        package1 = Package.objects.create(
+            filename="a.zip", download_url="http://domain.com/a.zip", dataspace=self.dataspace1
+        )
+        package2 = Package.objects.create(
+            filename="b.zip", download_url="http://domain.com/b.zip", dataspace=self.dataspace1
+        )
+        mock_get.side_effect = make_slow_download(mock_time)
+        data = {
+            "action": "collect_data_action",
+            ACTION_CHECKBOX_NAME: [package1.pk, package2.pk],
+        }
+        changelist_url = reverse("admin:component_catalog_package_changelist")
+        response = self.client.post(changelist_url, data, follow=True)
+
+        self.assertEqual(1, mock_get.call_count)
+        self.assertContains(response, "1 package(s) NOT updated (data already set, URL unavailable")
+        package1.refresh_from_db()
+        package2.refresh_from_db()
+        self.assertEqual({0, None}, {package1.size, package2.size})
 
     @mock.patch("requests.get")
     def test_package_changeform_save_and_collect_data_on_addition(self, mock_get):

@@ -7,8 +7,8 @@
 #
 
 import gzip
+import io
 import json
-import tracemalloc
 import uuid
 from operator import attrgetter
 from pathlib import Path
@@ -24,8 +24,9 @@ from django.test import TestCase
 from django.urls import reverse
 
 import license_expression
-import requests
 from license_expression import Licensing
+from urllib3 import HTTPResponse
+from urllib3.exceptions import ProtocolError
 
 from component_catalog.importers import ComponentImporter
 from component_catalog.importers import PackageImporter
@@ -1534,6 +1535,16 @@ class ComponentCatalogModelsTestCase(TestCase):
         expected = '<a href="#license_license1">&lt;img src=x onerror=alert(1)&gt;</a>'
         self.assertEqual(expected, component.get_license_expression_attribution())
 
+    @mock.patch("dejacode_toolkit.download.time")
+    @mock.patch("requests.get")
+    def test_package_model_create_from_url_after_deadline(self, mock_get, mock_time):
+        mock_time.monotonic.return_value = 101
+
+        with self.assertRaisesMessage(DataCollectionException, "Download time limit reached"):
+            Package.create_from_url(url="pkg:pypi/django@5.2", user=self.user, deadline=100)
+
+        mock_get.assert_not_called()
+
     def test_package_model_create_from_url_already_exists_message_escapes_url(self):
         download_url = "https://dejacode.com/<img src=x>.zip"
         package = Package.objects.create(
@@ -1782,7 +1793,9 @@ class ComponentCatalogModelsTestCase(TestCase):
         self.assertTrue(package.uuid)
         self.assertEqual(self.user, package.created_by)
         self.assertEqual(purl, package.package_url)
-        mock_collect.assert_called_with("https://registry.npmjs.org/is-npm/-/is-npm-1.0.0.tgz")
+        mock_collect.assert_called_with(
+            "https://registry.npmjs.org/is-npm/-/is-npm-1.0.0.tgz", None
+        )
 
         purl = "pkg:pypi/django@5.2"
         download_url = "https://files.pythonhosted.org/packages/Django-5.2.tar.gz"
@@ -1791,7 +1804,7 @@ class ComponentCatalogModelsTestCase(TestCase):
             mock_pypi_get.return_value = download_url
             package = Package.create_from_url(url=purl, user=self.user)
         self.assertEqual(purl, package.package_url)
-        mock_collect.assert_called_with(download_url)
+        mock_collect.assert_called_with(download_url, None)
 
     @mock.patch("component_catalog.models.Package.get_purldb_entries")
     @mock.patch("dejacode_toolkit.purldb.PurlDB.is_configured")
@@ -1855,7 +1868,7 @@ class ComponentCatalogModelsTestCase(TestCase):
         mock_collect.return_value = {"download_url": download_url, "filename": "is-npm-1.0.0.tgz"}
 
         package = Package.create_from_url(url=download_url, user=self.user)
-        mock_collect.assert_called_once_with(download_url)
+        mock_collect.assert_called_once_with(download_url, None)
         self.assertEqual(download_url, package.download_url)
         self.assertEqual("", package.description)
 
@@ -2517,7 +2530,7 @@ class ComponentCatalogModelsTestCase(TestCase):
             "(host='mirror.centos.org', port=80): Read timed out."
         )
         response = make_download_response(b"\x00", url=download_url)
-        response.iter_content = mock.Mock(side_effect=requests.ConnectionError(expected_message))
+        response.raw.read1 = mock.Mock(side_effect=ProtocolError(expected_message))
         mock_get.return_value = response
         with self.assertRaisesMessage(DataCollectionException, expected_message):
             collect_package_data(download_url)
@@ -2554,20 +2567,71 @@ class ComponentCatalogModelsTestCase(TestCase):
         self.assertLess(response.raw.tell(), len(content))
         self.assertTrue(response.raw.closed)
 
-    @mock.patch("dejacode_toolkit.download.CONTENT_MAX_LENGTH", 16 * 1024 * 1024)
     @mock.patch("requests.get")
-    def test_collect_package_data_limits_memory_of_compressed_content(self, mock_get):
-        content = gzip.compress(b"\x00" * 64 * 1024 * 1024)
+    def test_collect_package_data_does_not_decode_compressed_content(self, mock_get):
+        content = gzip.compress(b"\x00" * 1024)
         headers = {"content-encoding": "gzip"}
         mock_get.return_value = make_download_response(content, headers=headers)
 
-        tracemalloc.start()
-        self.addCleanup(tracemalloc.stop)
-        with self.assertRaisesMessage(DataCollectionException, "Downloaded content too large"):
-            collect_package_data("http://domain.com/a.zip")
-        _, peak_memory = tracemalloc.get_traced_memory()
+        package_data = collect_package_data("http://domain.com/a.zip")
+        self.assertEqual(len(content), package_data["size"])
+        self.assertEqual("identity", mock_get.call_args.kwargs["headers"]["Accept-Encoding"])
 
-        self.assertLess(peak_memory, 8 * 1024 * 1024)
+    @mock.patch("dejacode_toolkit.download.time")
+    @mock.patch("requests.get")
+    def test_collect_package_data_stops_reading_after_deadline(self, mock_get, mock_time):
+        class OneByteStream(io.BytesIO):
+            """Return one byte per read, as a server sending its content slowly."""
+
+            def read1(self, size=-1):
+                return super().read1(1)
+
+        response = make_download_response(b"")
+        response.raw = HTTPResponse(body=OneByteStream(b"\x00" * 10), preload_content=False)
+        mock_get.return_value = response
+        mock_time.monotonic.side_effect = [99, 101]
+
+        expected_message = "Download time limit reached (Max: 60 seconds): http://domain.com/a.zip"
+        with self.assertRaisesMessage(DataCollectionException, expected_message):
+            collect_package_data("http://domain.com/a.zip", deadline=100)
+
+        self.assertEqual(1, response.raw.tell())
+        self.assertTrue(response.raw.closed)
+
+    @mock.patch("dejacode_toolkit.download.time")
+    @mock.patch("requests.get")
+    def test_collect_package_data_without_deadline(self, mock_get, mock_time):
+        mock_get.return_value = make_download_response(b"\x00")
+
+        package_data = collect_package_data("http://domain.com/a.zip")
+        self.assertEqual(1, package_data["size"])
+        mock_time.monotonic.assert_not_called()
+
+    @mock.patch("dejacode_toolkit.download.time")
+    @mock.patch("requests.adapters.HTTPAdapter.send", autospec=True)
+    def test_collect_package_data_stops_redirects_after_deadline(self, mock_send, mock_time):
+        mock_time.monotonic.return_value = 99
+
+        def send(adapter, request, **kwargs):
+            mock_time.monotonic.return_value = 101
+            raw = make_raw_response(b"", status=302, headers={"location": "/a.zip"})
+            return adapter.build_response(request, raw)
+
+        mock_send.side_effect = send
+        with self.assertRaisesMessage(DataCollectionException, "Download time limit reached"):
+            collect_package_data("http://domain.com/a.zip", deadline=100)
+
+        self.assertEqual(1, mock_send.call_count)
+
+    @mock.patch("dejacode_toolkit.download.time")
+    @mock.patch("requests.get")
+    def test_collect_package_data_does_not_request_after_deadline(self, mock_get, mock_time):
+        mock_time.monotonic.return_value = 101
+
+        with self.assertRaisesMessage(DataCollectionException, "Download time limit reached"):
+            collect_package_data("http://domain.com/a.zip", deadline=100)
+
+        mock_get.assert_not_called()
 
     @mock.patch("requests.adapters.HTTPAdapter.send", autospec=True)
     def test_collect_package_data_does_not_read_redirect_content(self, mock_send):

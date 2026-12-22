@@ -7,7 +7,9 @@
 #
 
 import hashlib
+import time
 from contextlib import suppress
+from functools import partial
 from pathlib import Path
 from urllib.parse import unquote
 from urllib.parse import urlparse
@@ -16,12 +18,15 @@ from django.template.defaultfilters import filesizeformat
 from django.utils.http import parse_header_parameters
 
 import requests
+import urllib3
 from packageurl import PackageURL
 from packageurl.contrib import purl2url
 from packageurl.contrib import url2purl
 
 CONTENT_MAX_LENGTH = 536870912  # 512 MB
 CONTENT_CHUNK_SIZE = 1048576  # 1 MB
+CONTENT_MAX_DURATION = 60  # seconds
+COLLECT_MAX_URLS = 50
 DEFAULT_TIMEOUT = 5
 
 # Some sites (e.g. crates.io) reject requests without an identifying User-Agent.
@@ -43,8 +48,26 @@ def close_redirect_response(response, **kwargs):
         response.close()
 
 
-def read_content(response):
-    """Return the size and checksums of the response content, read in chunks up to the limit."""
+def get_collection_deadline():
+    """Return the time after which downloads are stopped, to share across several URLs."""
+    return time.monotonic() + CONTENT_MAX_DURATION
+
+
+def check_deadline(deadline, url):
+    if deadline is not None and time.monotonic() > deadline:
+        raise DataCollectionException(
+            f"Download time limit reached (Max: {CONTENT_MAX_DURATION} seconds): {url}"
+        )
+
+
+def check_redirect_deadline(response, deadline, url, **kwargs):
+    """Stop following redirects once the deadline has passed."""
+    if response.is_redirect:
+        check_deadline(deadline, url)
+
+
+def read_content(response, deadline, url):
+    """Return the size and checksums of the response content, read in chunks up to the limits."""
     hashers = {
         "md5": hashlib.md5(usedforsecurity=False),
         "sha1": hashlib.sha1(usedforsecurity=False),
@@ -54,7 +77,11 @@ def read_content(response):
     size = 0
 
     with response:
-        for chunk in response.iter_content(chunk_size=CONTENT_CHUNK_SIZE):
+        # read1() returns as soon as data arrives, unlike iter_content() which waits for a full
+        # chunk: the deadline is checked even when the server sends a few bytes at a time.
+        # Decoding is disabled as it can loop on compressed data without returning anything.
+        while chunk := response.raw.read1(CONTENT_CHUNK_SIZE, decode_content=False):
+            check_deadline(deadline, url)
             size += len(chunk)
             # We cannot rely on the 'content-length' header as it is not always available.
             if size > CONTENT_MAX_LENGTH:
@@ -68,8 +95,11 @@ def read_content(response):
     return size, checksums
 
 
-def collect_package_data(url):
-    headers = {"User-Agent": USER_AGENT}
+def collect_package_data(url, deadline=None):
+    """Return the data of the content downloaded from `url`, stopped at the `deadline` if any."""
+    check_deadline(deadline, url)
+
+    headers = {"User-Agent": USER_AGENT, "Accept-Encoding": "identity"}
 
     try:
         response = requests.get(
@@ -77,7 +107,12 @@ def collect_package_data(url):
             headers=headers,
             timeout=DEFAULT_TIMEOUT,
             stream=True,
-            hooks={"response": close_redirect_response},
+            hooks={
+                "response": [
+                    close_redirect_response,
+                    partial(check_redirect_deadline, deadline=deadline, url=url),
+                ]
+            },
         )
     except (TimeoutError, requests.RequestException) as e:
         raise DataCollectionException(e)
@@ -91,8 +126,8 @@ def collect_package_data(url):
 
     # Since we use stream=True, exceptions may occur on reading the content.
     try:
-        size, checksums = read_content(response)
-    except requests.RequestException as e:
+        size, checksums = read_content(response, deadline, url)
+    except urllib3.exceptions.HTTPError as e:
         raise DataCollectionException(e)
 
     content_disposition = response.headers.get("content-disposition", "")

@@ -72,7 +72,9 @@ from component_catalog.models import Component
 from component_catalog.models import Package
 from component_catalog.models import PackageAlreadyExistsWarning
 from component_catalog.models import Subcomponent
+from dejacode_toolkit.download import COLLECT_MAX_URLS
 from dejacode_toolkit.download import DataCollectionException
+from dejacode_toolkit.download import get_collection_deadline
 from dejacode_toolkit.download import infer_download_url
 from dejacode_toolkit.purldb import PurlDB
 from dejacode_toolkit.scancodeio import ScanCodeIO
@@ -1597,14 +1599,19 @@ def package_create_ajax_view(request):
     if not urls:
         return JsonResponse({"error_message": "Missing Download URL"}, status=400)
 
+    if len(urls) > COLLECT_MAX_URLS:
+        error_message = f"Too many URLs (Max: {COLLECT_MAX_URLS})."
+        return JsonResponse({"error_message": error_message}, status=400)
+
     created = []
     errors = []
     warnings = []
     scan_msg = ""
+    deadline = get_collection_deadline()
 
     for url in urls:
         try:
-            package = Package.create_from_url(url, user)
+            package = Package.create_from_url(url, user, deadline)
             created.append(package)
         except PackageAlreadyExistsWarning as warning:
             warnings.append(str(warning))

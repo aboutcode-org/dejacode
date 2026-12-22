@@ -11,6 +11,7 @@ from requests.structures import CaseInsensitiveDict
 
 from component_catalog.models import Component
 from component_catalog.models import Package
+from dejacode_toolkit.download import CONTENT_MAX_DURATION
 from dje.tests import make_raw_response
 from dje.tests import make_string
 from vulnerabilities.tests import make_vulnerability
@@ -41,6 +42,17 @@ def make_download_response(content, headers=None, url="http://domain.com/a.zip")
     response.url = url
     response.raw = make_raw_response(content, headers=headers)
     return response
+
+
+def make_slow_download(mock_time):
+    """Return a `requests.get` side effect that moves the mocked clock past the deadline."""
+    mock_time.monotonic.return_value = 0
+
+    def slow_get(url, **kwargs):
+        mock_time.monotonic.return_value = CONTENT_MAX_DURATION + 1
+        return make_download_response(b"", url=url)
+
+    return slow_get
 
 
 def make_component(dataspace, is_vulnerable=False, **data):
