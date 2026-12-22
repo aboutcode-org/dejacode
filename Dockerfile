@@ -7,7 +7,7 @@
 #
 
 # Python base image, pinned by digest
-ARG PYTHON_IMAGE=python:3.15.3-slim-trixie@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d
+ARG PYTHON_IMAGE=python:3.15.3-slim-trixie@sha256:614f36057c9e5cc2d5e0f537d9e6986170e27bc010d05aefe969ab3e11da9f5f
 
 # =============================================================================
 # Builder stage: compiles the dependencies
