@@ -16,6 +16,7 @@ class Migration(migrations.Migration):
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
         ("dje", "0002_initial"),
         ("contenttypes", "0002_remove_content_type_name"),
+        ("product_portfolio", "0001_initial"),
     ]
 
     operations = [
