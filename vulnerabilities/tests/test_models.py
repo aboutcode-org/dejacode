@@ -122,6 +122,40 @@ class VulnerabilitiesModelsTestCase(TestCase):
         package1.refresh_from_db()
         self.assertEqual(Decimal("3.4"), package1.risk_score)
 
+    @mock.patch("vulnerabilities.models.AffectedByVulnerabilityMixin.get_entry_from_vulnerablecode")
+    def test_vulnerability_mixin_fetch_vulnerabilities_removes_withdrawn_advisories(
+        self, mock_get_entry
+    ):
+        package1 = make_package(self.dataspace, package_url="pkg:pypi/idna@3.6")
+        product1 = make_product(self.dataspace, inventory=[package1])
+        package1.create_vulnerabilities([{"advisory_uid": "sbom/VCID-0001", "risk_score": 1.0}])
+        mock_get_entry.return_value = [
+            {"advisory_uid": "VCID-0001", "risk_score": 5.0},
+            {"advisory_uid": "VCID-0002", "risk_score": 8.0},
+        ]
+        package1.fetch_vulnerabilities()
+        self.assertEqual(3, package1.affected_by_vulnerabilities.count())
+        self.assertEqual("8.0", str(package1.risk_score))
+
+        # None when the package is unknown to VulnerableCode: the links are kept.
+        mock_get_entry.return_value = None
+        package1.fetch_vulnerabilities()
+        self.assertEqual(3, package1.affected_by_vulnerabilities.count())
+
+        mock_get_entry.return_value = [{"advisory_uid": "VCID-0001", "risk_score": 5.0}]
+        package1.fetch_vulnerabilities()
+        self.assertEqual(2, package1.affected_by_vulnerabilities.count())
+        self.assertEqual("5.0", str(package1.risk_score))
+
+        # Also declared by an import: kept when VulnerableCode no longer reports it.
+        package1.create_vulnerabilities([{"advisory_uid": "VCID-0001"}])
+        mock_get_entry.return_value = []
+        package1.fetch_vulnerabilities()
+        advisory_uids = package1.affected_by_vulnerabilities.values_list("advisory_uid", flat=True)
+        self.assertEqual(["VCID-0001", "sbom/VCID-0001"], sorted(advisory_uids))
+        self.assertEqual("5.0", str(package1.risk_score))
+        self.assertEqual("5.0", str(product1.productpackages.get().weighted_risk_score))
+
     def test_vulnerability_mixin_create_vulnerabilities(self):
         response_file = self.data / "vulnerabilities" / "idna_3.6_response.json"
         response_json = json.loads(response_file.read_text())

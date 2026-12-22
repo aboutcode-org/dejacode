@@ -3415,28 +3415,6 @@ class PackageUserViewsTestCase(MaxQueryMixin, TestCase):
             vulnerable_purls = vulnerablecode.get_vulnerable_purls(packages=[self.package1])
             self.assertEqual(["pkg:pypi/django@2.1"], vulnerable_purls)
 
-    @mock.patch("dejacode_toolkit.vulnerablecode.VulnerableCode.bulk_search_by_purl")
-    def test_vulnerablecode_get_vulnerabilities_cache(self, mock_bulk_search):
-        vulnerablecode = VulnerableCode(self.dataspace)
-
-        self.package1.set_package_url("pkg:pypi/django@2.1")
-        self.package1.save()
-
-        mock_bulk_search.return_value = {
-            "count": 1,
-            "results": True,
-        }
-
-        results = vulnerablecode.get_vulnerabilities_by_purl(self.package1.package_url)
-        self.assertEqual(1, mock_bulk_search.call_count)
-        self.assertTrue(results)
-
-        results = vulnerablecode.get_vulnerabilities_by_purl(self.package1.package_url)
-        # bulk_search_by_purl was only called once since the results are returned from the cache
-        # on the second call of `get_vulnerabilities_by_purl`.
-        self.assertEqual(1, mock_bulk_search.call_count)
-        self.assertTrue(results)
-
     def test_send_scan_notification(self):
         self.client.login(username=self.super_user.username, password="secret")
         view_name = "notifications:send_scan_notification"

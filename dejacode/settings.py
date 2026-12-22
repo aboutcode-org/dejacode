@@ -455,12 +455,6 @@ CACHES = {
         "TIMEOUT": 300,  # 10 minutes, in seconds
         "KEY_PREFIX": "licensing",
     },
-    "vulnerabilities": {
-        "BACKEND": CACHE_BACKEND,
-        "LOCATION": CACHE_REDIS_URL,
-        "TIMEOUT": 3600,  # 1 hour, in seconds
-        "KEY_PREFIX": "vuln",
-    },
 }
 
 # Job Queue

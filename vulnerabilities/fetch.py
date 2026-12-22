@@ -26,6 +26,7 @@ from dje.utils import chunked_queryset
 from dje.utils import humanize_time
 from notification.models import fire_webhooks
 from vulnerabilities.models import Vulnerability
+from vulnerabilities.models import remove_withdrawn_vulnerabilities
 
 logger = logging.getLogger("dje")
 
@@ -198,6 +199,7 @@ def batch_add_affected(affected_packages, vulnerabilities):
             package=package,
             vulnerability=vulnerability,
             dataspace_id=package.dataspace_id,
+            from_vulnerablecode=True,
         )
         for package in affected_packages
         for vulnerability in vulnerabilities
@@ -223,11 +225,12 @@ def process_vc_entry(
     linked vulnerabilities, and apply the API-provided risk score and non-vulnerable
     version values.
 
-    Returns the affected packages as a list, or an empty list if the entry has no
-    vulnerabilities. The ``results`` dict is updated in-place.
+    Returns the packages of the entry as a list, or an empty list when the entry
+    vulnerabilities are not provided. The ``results`` dict is updated in-place.
     """
     affected_by_vulnerabilities = vc_entry.get("affected_by_vulnerabilities")
-    if not affected_by_vulnerabilities:
+    # The key is missing when VulnerableCode truncates a long list: nothing to reconcile.
+    if affected_by_vulnerabilities is None:
         return []
 
     purl = PackageURL.from_string(vc_entry.get("purl"))
@@ -266,6 +269,9 @@ def process_vc_entry(
 
     # Link packages to vulnerabilities: 1 SELECT + 1 bulk INSERT instead of N*M get_or_create.
     batch_add_affected(affected_packages, vulnerabilities)
+
+    advisory_uids = [vulnerability.advisory_uid for vulnerability in vulnerabilities]
+    remove_withdrawn_vulnerabilities(packages=affected_packages, advisory_uids=advisory_uids)
 
     # Update those fields without triggering Package.save() (which carries
     # handle_assigned_licenses).
