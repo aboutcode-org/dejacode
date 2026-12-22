@@ -1721,6 +1721,20 @@ class ComponentCatalogModelsTestCase(TestCase):
         expected = "value too long for type character varying(50)"
         self.assertEqual(expected, str(cm.exception).strip())
 
+    def test_package_model_update_from_data_ignores_id(self):
+        package = make_package(self.dataspace, filename="package.zip")
+        other_package = make_package(self.other_dataspace, filename="other.zip")
+
+        new_data = {"id": other_package.id, "notes": "Some notes"}
+        updated_fields = package.update_from_data(user=None, data=new_data, override=True)
+
+        self.assertEqual(["notes"], updated_fields)
+        package.refresh_from_db()
+        self.assertEqual("Some notes", package.notes)
+        other_package.refresh_from_db()
+        self.assertEqual(self.other_dataspace, other_package.dataspace)
+        self.assertEqual("", other_package.notes)
+
     def test_package_model_update_from_data(self):
         package = Package.objects.create(
             filename="package.zip",
@@ -1845,6 +1859,35 @@ class ComponentCatalogModelsTestCase(TestCase):
 
         for field_name, value in purldb_entry.items():
             self.assertEqual(value, getattr(package, field_name))
+
+    @mock.patch("component_catalog.models.Package.get_purldb_entries")
+    @mock.patch("dejacode_toolkit.purldb.PurlDB.is_configured")
+    def test_package_model_create_from_url_purldb_entry_ignores_id(
+        self, mock_is_configured, mock_get_purldb_entries
+    ):
+        self.dataspace.enable_purldb_access = True
+        self.dataspace.save()
+        mock_is_configured.return_value = True
+        other_package = make_package(self.other_dataspace, filename="other.zip")
+        mock_get_purldb_entries.return_value = [
+            {
+                "id": other_package.id,
+                "created_date": "2024-01-01T00:00:00Z",
+                "type": "maven",
+                "namespace": "abbot",
+                "name": "abbot",
+                "version": "1.4.0",
+                "filename": "abbot-1.4.0.jar",
+            }
+        ]
+
+        package = Package.create_from_url(url="pkg:maven/abbot/abbot@1.4.0", user=self.user)
+
+        self.assertNotEqual(other_package.id, package.id)
+        self.assertEqual(self.dataspace, package.dataspace)
+        other_package.refresh_from_db()
+        self.assertEqual(self.other_dataspace, other_package.dataspace)
+        self.assertEqual("other.zip", other_package.filename)
 
     @mock.patch("dejacode_toolkit.download.collect_package_data")
     @mock.patch("component_catalog.models.Package.get_purldb_entries")
