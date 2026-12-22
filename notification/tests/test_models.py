@@ -17,6 +17,7 @@ import requests as req
 
 from dje.models import Dataspace
 from dje.tests import create_superuser
+from dje.tests import local_http_server
 from notification.models import WebhookDelivery
 from notification.models import WebhookSubscription
 from notification.models import fire_webhooks
@@ -86,7 +87,7 @@ class WebhookSubscriptionModelTestCase(TestCase):
         with override_settings(DEJACODE_WEBHOOK_ENV={"ENV_VALUE": "some_value"}):
             self.assertEqual(expected, self.webhook.get_extra_headers())
 
-    @patch("requests.post")
+    @patch("requests.Session.post")
     def test_webhook_subscription_deliver_inactive_returns_false(self, mock_post):
         self.webhook.is_active = False
         self.webhook.save()
@@ -94,7 +95,7 @@ class WebhookSubscriptionModelTestCase(TestCase):
         self.assertFalse(result)
         mock_post.assert_not_called()
 
-    @patch("requests.post")
+    @patch("requests.Session.post")
     def test_webhook_subscription_deliver_request_exception_saves_error(self, mock_post):
         mock_post.side_effect = req.exceptions.ConnectionError("Connection refused")
         with self.assertLogs("aboutcode.notifications", level="ERROR") as captured:
@@ -106,7 +107,7 @@ class WebhookSubscriptionModelTestCase(TestCase):
         self.assertFalse(delivery.delivered)
         self.assertIn("Connection refused", delivery.delivery_error)
 
-    @patch("requests.post")
+    @patch("requests.Session.post")
     def test_webhook_subscription_deliver_payload_override_merges_extra_payload(self, mock_post):
         mock_response = MagicMock()
         mock_response.status_code = 200
@@ -119,7 +120,7 @@ class WebhookSubscriptionModelTestCase(TestCase):
         self.assertEqual("prod", call_data["env"])
         self.assertEqual("val", call_data["key"])
 
-    @patch("requests.post")
+    @patch("requests.Session.post")
     def test_webhook_subscription_deliver_payload_override_without_extra_payload(self, mock_post):
         mock_response = MagicMock()
         mock_response.status_code = 200
@@ -128,6 +129,24 @@ class WebhookSubscriptionModelTestCase(TestCase):
         self.webhook.deliver(None, payload_override={"key": "val"})
         call_data = json.loads(mock_post.call_args[1]["data"])
         self.assertEqual({"key": "val"}, call_data)
+
+    def test_webhook_subscription_deliver_refuses_private_address(self):
+        with local_http_server() as server:
+            self.webhook.update(target_url=server.url)
+            with self.assertLogs("aboutcode.notifications", level="ERROR"):
+                delivery = self.webhook.deliver(None, payload_override={"key": "val"})
+        self.assertEqual([], server.request_paths)
+        self.assertFalse(delivery.delivered)
+        self.assertIn("does not resolve to public addresses only", delivery.delivery_error)
+
+        with (
+            local_http_server() as server,
+            override_settings(DEJACODE_ALLOWED_PRIVATE_HOSTS=[server.allowed_entry]),
+        ):
+            self.webhook.update(target_url=server.url)
+            delivery = self.webhook.deliver(None, payload_override={"key": "val"})
+        self.assertTrue(delivery.delivered)
+        self.assertEqual(["/"], server.request_paths)
 
 
 class WebhookDeliveryModelTestCase(TestCase):
@@ -174,12 +193,12 @@ class FireWebhooksTestCase(TestCase):
         with self.assertRaises(AttributeError):
             fire_webhooks("request.added", None)
 
-    @patch("requests.post")
+    @patch("requests.Session.post")
     def test_fire_webhooks_no_matching_event_makes_no_request(self, mock_post):
         fire_webhooks("no.such.event", None, dataspace=self.nexb_dataspace)
         mock_post.assert_not_called()
 
-    @patch("requests.post")
+    @patch("requests.Session.post")
     def test_fire_webhooks_skips_inactive_subscriptions(self, mock_post):
         WebhookSubscription.objects.create(
             dataspace=self.nexb_dataspace,

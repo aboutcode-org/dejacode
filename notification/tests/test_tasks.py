@@ -93,7 +93,7 @@ class NotificationTasksTestCase(TestCase):
 
         self.priority1 = Priority.objects.create(label="Urgent", dataspace=self.nexb_dataspace)
 
-    @patch("requests.post")
+    @patch("requests.Session.post")
     def test_notification_task_on_workflow_request_creation_generic_url(self, method_mock):
         method_mock.return_value = None
 
@@ -131,7 +131,7 @@ class NotificationTasksTestCase(TestCase):
         self.assertEqual("open", data["status"])
         self.assertEqual(self.nexb_user.username, data["assignee"])
 
-    @patch("requests.post")
+    @patch("requests.Session.post")
     def test_notification_task_on_workflow_request_creation_slack_url(self, method_mock):
         method_mock.return_value = None
 
@@ -175,7 +175,7 @@ class NotificationTasksTestCase(TestCase):
 
         self.assertEqual(expected, results["attachments"])
 
-    @patch("requests.post")
+    @patch("requests.Session.post")
     def test_notification_task_on_workflow_request_edition_generic_url(self, method_mock):
         method_mock.return_value = None
 
@@ -215,7 +215,7 @@ class NotificationTasksTestCase(TestCase):
         self.assertEqual("open", data["status"])
         self.assertEqual(self.nexb_user.username, data["assignee"])
 
-    @patch("requests.post")
+    @patch("requests.Session.post")
     def test_notification_task_on_workflow_request_edition_slack_url(self, method_mock):
         method_mock.return_value = None
 
@@ -262,7 +262,7 @@ class NotificationTasksTestCase(TestCase):
 
         self.assertEqual(expected, results["attachments"])
 
-    @patch("requests.post")
+    @patch("requests.Session.post")
     def test_notification_task_on_workflow_request_add_comment_generic_url(self, method_mock):
         method_mock.return_value = None
 
@@ -300,7 +300,7 @@ class NotificationTasksTestCase(TestCase):
         self.assertEqual("nexb_user", data["user"])
         self.assertEqual("A comment content", data["text"])
 
-    @patch("requests.post")
+    @patch("requests.Session.post")
     def test_notification_task_on_workflow_request_add_comment_slack_url(self, method_mock):
         method_mock.return_value = None
 
@@ -346,7 +346,7 @@ class NotificationTasksTestCase(TestCase):
 
         self.assertEqual(expected, results["attachments"])
 
-    @patch("requests.post")
+    @patch("requests.Session.post")
     def test_notification_webhook_extra_payload_merged_into_payload(self, method_mock):
         method_mock.return_value = None
 

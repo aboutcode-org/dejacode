@@ -1465,7 +1465,7 @@ class PackageAPITestCase(MaxQueryMixin, TestCase):
         collect.assert_not_called()
 
     @mock.patch("dejacode_toolkit.download.time")
-    @mock.patch("requests.get")
+    @mock.patch("requests.Session.get")
     def test_api_package_viewset_add_action_shares_download_deadline(self, mock_get, mock_time):
         add_url = reverse("api_v2:package-add")
         self.client.login(username=self.super_user.username, password="secret")

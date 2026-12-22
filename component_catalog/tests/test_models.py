@@ -21,6 +21,7 @@ from django.db import transaction
 from django.db.models import ProtectedError
 from django.db.utils import DataError
 from django.test import TestCase
+from django.test import override_settings
 from django.urls import reverse
 
 import license_expression
@@ -55,6 +56,7 @@ from dje.tests import add_perm
 from dje.tests import create_admin
 from dje.tests import create_superuser
 from dje.tests import create_user
+from dje.tests import local_http_server
 from dje.tests import make_raw_response
 from license_library.models import License
 from license_library.models import LicenseAssignedTag
@@ -1536,7 +1538,7 @@ class ComponentCatalogModelsTestCase(TestCase):
         self.assertEqual(expected, component.get_license_expression_attribution())
 
     @mock.patch("dejacode_toolkit.download.time")
-    @mock.patch("requests.get")
+    @mock.patch("requests.Session.get")
     def test_package_model_create_from_url_after_deadline(self, mock_get, mock_time):
         mock_time.monotonic.return_value = 101
 
@@ -2537,7 +2539,7 @@ class ComponentCatalogModelsTestCase(TestCase):
         self.assertEqual(2, get_label_func("Patch"))
         self.assertEqual(2, get_label_func("PATCH"))
 
-    @mock.patch("requests.get")
+    @mock.patch("requests.Session.get")
     def test_collect_package_data(self, mock_get):
         expected_message = (
             "Could not download content: ftp://ftp.denx.de/pub/u-boot/u-boot-2017.11.tar.bz2"
@@ -2597,7 +2599,7 @@ class ComponentCatalogModelsTestCase(TestCase):
         self.assertEqual(expected_data, collect_package_data(download_url))
 
     @mock.patch("dejacode_toolkit.download.CONTENT_MAX_LENGTH", 10)
-    @mock.patch("requests.get")
+    @mock.patch("requests.Session.get")
     def test_collect_package_data_stops_reading_above_max_length(self, mock_get):
         content = b"\x00" * 3 * 1024 * 1024
         response = make_download_response(content)
@@ -2610,7 +2612,7 @@ class ComponentCatalogModelsTestCase(TestCase):
         self.assertLess(response.raw.tell(), len(content))
         self.assertTrue(response.raw.closed)
 
-    @mock.patch("requests.get")
+    @mock.patch("requests.Session.get")
     def test_collect_package_data_does_not_decode_compressed_content(self, mock_get):
         content = gzip.compress(b"\x00" * 1024)
         headers = {"content-encoding": "gzip"}
@@ -2621,7 +2623,7 @@ class ComponentCatalogModelsTestCase(TestCase):
         self.assertEqual("identity", mock_get.call_args.kwargs["headers"]["Accept-Encoding"])
 
     @mock.patch("dejacode_toolkit.download.time")
-    @mock.patch("requests.get")
+    @mock.patch("requests.Session.get")
     def test_collect_package_data_stops_reading_after_deadline(self, mock_get, mock_time):
         class OneByteStream(io.BytesIO):
             """Return one byte per read, as a server sending its content slowly."""
@@ -2642,7 +2644,7 @@ class ComponentCatalogModelsTestCase(TestCase):
         self.assertTrue(response.raw.closed)
 
     @mock.patch("dejacode_toolkit.download.time")
-    @mock.patch("requests.get")
+    @mock.patch("requests.Session.get")
     def test_collect_package_data_without_deadline(self, mock_get, mock_time):
         mock_get.return_value = make_download_response(b"\x00")
 
@@ -2667,7 +2669,7 @@ class ComponentCatalogModelsTestCase(TestCase):
         self.assertEqual(1, mock_send.call_count)
 
     @mock.patch("dejacode_toolkit.download.time")
-    @mock.patch("requests.get")
+    @mock.patch("requests.Session.get")
     def test_collect_package_data_does_not_request_after_deadline(self, mock_get, mock_time):
         mock_time.monotonic.return_value = 101
 
@@ -2697,7 +2699,7 @@ class ComponentCatalogModelsTestCase(TestCase):
         self.assertEqual(0, redirect_raw_response.tell())
         self.assertTrue(redirect_raw_response.closed)
 
-    @mock.patch("requests.get")
+    @mock.patch("requests.Session.get")
     def test_collect_package_data_user_agent(self, mock_get):
         mock_get.return_value = make_download_response(b"\x00")
 
@@ -2706,6 +2708,33 @@ class ComponentCatalogModelsTestCase(TestCase):
             download.USER_AGENT,
             mock_get.call_args.kwargs["headers"]["User-Agent"],
         )
+
+    def test_collect_package_data_refuses_private_address(self):
+        with local_http_server() as server:
+            with self.assertRaises(DataCollectionException):
+                collect_package_data(f"{server.url}/a.zip")
+        self.assertEqual([], server.request_paths)
+
+    def test_collect_package_data_refuses_redirect_to_private_address(self):
+        with local_http_server() as private_server:
+            redirect_headers = {"Location": f"{private_server.url}/a.zip"}
+            with (
+                local_http_server(status=302, headers=redirect_headers) as allowed_server,
+                override_settings(DEJACODE_ALLOWED_PRIVATE_HOSTS=[allowed_server.allowed_entry]),
+                self.assertRaises(DataCollectionException),
+            ):
+                collect_package_data(f"{allowed_server.url}/a.zip")
+        self.assertEqual(["/a.zip"], allowed_server.request_paths)
+        self.assertEqual([], private_server.request_paths)
+
+    def test_collect_package_data_allowed_private_host(self):
+        with (
+            local_http_server() as server,
+            override_settings(DEJACODE_ALLOWED_PRIVATE_HOSTS=[server.allowed_entry]),
+        ):
+            package_data = collect_package_data(f"{server.url}/a.zip")
+        self.assertEqual("a.zip", package_data["filename"])
+        self.assertEqual(["/a.zip"], server.request_paths)
 
     def test_download_infer_package_url(self):
         url = "https://registry.npmjs.org/is-npm/-/is-npm-1.0.0.tgz"

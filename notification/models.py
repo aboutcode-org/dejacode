@@ -16,6 +16,7 @@ from django.utils.translation import gettext_lazy as _
 from aboutcode.notifications import AbstractWebhookDelivery
 from aboutcode.notifications import AbstractWebhookSubscription
 from aboutcode.notifications import WebhookSubscriptionQuerySetMixin
+from dejacode_toolkit.public_address import get_public_address_session
 from dje.models import DataspacedModel
 from dje.models import DataspacedQuerySet
 
@@ -89,6 +90,9 @@ class WebhookSubscription(DataspacedModel, AbstractWebhookSubscription):
         if self.extra_headers:
             headers.update(self.get_extra_headers())
         return headers
+
+    def get_request_session(self):
+        return get_public_address_session()
 
     def deliver(self, context, timeout=10, payload_override=None):
         if payload_override and self.extra_payload:

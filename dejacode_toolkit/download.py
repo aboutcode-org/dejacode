@@ -23,6 +23,8 @@ from packageurl import PackageURL
 from packageurl.contrib import purl2url
 from packageurl.contrib import url2purl
 
+from dejacode_toolkit.public_address import get_public_address_session
+
 CONTENT_MAX_LENGTH = 536870912  # 512 MB
 CONTENT_CHUNK_SIZE = 1048576  # 1 MB
 CONTENT_MAX_DURATION = 60  # seconds
@@ -102,18 +104,19 @@ def collect_package_data(url, deadline=None):
     headers = {"User-Agent": USER_AGENT, "Accept-Encoding": "identity"}
 
     try:
-        response = requests.get(
-            url,
-            headers=headers,
-            timeout=DEFAULT_TIMEOUT,
-            stream=True,
-            hooks={
-                "response": [
-                    close_redirect_response,
-                    partial(check_redirect_deadline, deadline=deadline, url=url),
-                ]
-            },
-        )
+        with get_public_address_session() as session:
+            response = session.get(
+                url,
+                headers=headers,
+                timeout=DEFAULT_TIMEOUT,
+                stream=True,
+                hooks={
+                    "response": [
+                        close_redirect_response,
+                        partial(check_redirect_deadline, deadline=deadline, url=url),
+                    ]
+                },
+            )
     except (TimeoutError, requests.RequestException) as e:
         raise DataCollectionException(e)
 
