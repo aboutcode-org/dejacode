@@ -24,7 +24,7 @@ To enable integration, you need a SourceHut **API token**.
    - Go to https://meta.sr.ht/oauth2
    - Under **Personal Access Tokens**, click **"Generate new token"**
    - Set a clear description like ``DejaCode Integration`` in the "Comment" field
-   - Select **both** the ``todo.sr.ht`` > ``TRACKERS`` AND ``TICKETS`` scopes
+   - Select the ``todo.sr.ht`` > ``PROFILE`` (read-only), ``TRACKERS`` and ``TICKETS`` scopes
    - **Generate token** and copy the **entire token string**
 
 .. note::
