@@ -6,9 +6,11 @@
 # See https://aboutcode.org for more information about AboutCode FOSS projects.
 #
 
+import io
 from unittest.mock import patch
 
 from django.contrib.contenttypes.models import ContentType
+from django.core.management import call_command
 from django.test import TestCase
 
 from component_catalog.tests import make_package
@@ -28,11 +30,13 @@ from vulnerabilities.triage.engine import delete_triage_records_for_assignment
 from vulnerabilities.triage.engine import evaluate_assignments
 from vulnerabilities.triage.engine import evaluate_ruleset
 from vulnerabilities.triage.engine import reevaluate_product_rulesets
+from vulnerabilities.triage.engine import reevaluate_ruleset_products
 from vulnerabilities.triage.engine import sync_triage_records
 from vulnerabilities.triage.models import AnalysisPreset
 from vulnerabilities.triage.models import ProductTriageRuleset
 from vulnerabilities.triage.models import TriageAction
 from vulnerabilities.triage.models import TriageRecord
+from vulnerabilities.triage.tasks import evaluate_all_products_vulnerability_triage_task
 from vulnerabilities.triage.tests import make_analysis_preset
 from vulnerabilities.triage.tests import make_product_triage_ruleset
 from vulnerabilities.triage.tests import make_triage_ruleset
@@ -161,16 +165,21 @@ class DeletePresetAnalysesForProductTestCase(TestCase):
         self.product_package = make_product_package(self.product, package=self.package)
         self.vulnerability = make_vulnerability(self.dataspace, affecting=self.package)
         self.preset = make_analysis_preset(self.dataspace, state=AnalysisPreset.State.IN_TRIAGE)
+        self.ruleset = make_triage_ruleset(self.dataspace, analysis_preset=self.preset)
 
     def test_deletes_the_matching_preset_owned_analysis(self):
         apply_preset_for_vulnerabilities(self.preset, self.product, [self.vulnerability.pk])
-        delete_preset_analyses_for_product(self.preset.pk, self.product, [self.vulnerability.pk])
+        delete_preset_analyses_for_product(
+            self.preset.pk, self.product, [self.vulnerability.pk], ruleset=self.ruleset
+        )
         self.assertFalse(VulnerabilityAnalysis.objects.exists())
 
     def test_does_not_delete_analyses_owned_by_a_different_preset(self):
         other_preset = make_analysis_preset(self.dataspace, state=AnalysisPreset.State.EXPLOITABLE)
         apply_preset_for_vulnerabilities(other_preset, self.product, [self.vulnerability.pk])
-        delete_preset_analyses_for_product(self.preset.pk, self.product, [self.vulnerability.pk])
+        delete_preset_analyses_for_product(
+            self.preset.pk, self.product, [self.vulnerability.pk], ruleset=self.ruleset
+        )
         self.assertTrue(VulnerabilityAnalysis.objects.exists())
 
     def test_does_not_delete_analyses_from_another_product(self):
@@ -182,7 +191,9 @@ class DeletePresetAnalysesForProductTestCase(TestCase):
             state="in_triage",
             applied_by_preset=self.preset,
         )
-        delete_preset_analyses_for_product(self.preset.pk, self.product, [self.vulnerability.pk])
+        delete_preset_analyses_for_product(
+            self.preset.pk, self.product, [self.vulnerability.pk], ruleset=self.ruleset
+        )
         self.assertTrue(VulnerabilityAnalysis.objects.exists())
 
 
@@ -445,6 +456,135 @@ class ReevaluateProductRulesetsTestCase(TestCase):
         mock_evaluate.assert_called_once_with(
             ruleset=ruleset, product=self.product, apply_preset=False
         )
+
+
+class PresetPrecedenceTestCase(TestCase):
+    def setUp(self):
+        self.dataspace = Dataspace.objects.create(name="nexB")
+        self.product = make_product(self.dataspace)
+        self.package = make_package(self.dataspace)
+        self.product_package = make_product_package(self.product, package=self.package)
+        self.vulnerability = make_vulnerability(
+            self.dataspace, affecting=self.package, risk_score=9.0
+        )
+        self.rules_config = {"risk_score": {"is_active": True, "min_risk_score": 8.0}}
+
+    def make_assigned_ruleset(self, precedence, preset):
+        ruleset = make_triage_ruleset(
+            self.dataspace,
+            precedence=precedence,
+            rules_config=self.rules_config,
+            analysis_preset=preset,
+        )
+        make_product_triage_ruleset(self.product, ruleset=ruleset)
+        return ruleset
+
+    def get_analysis(self):
+        return VulnerabilityAnalysis.objects.get(
+            product_package=self.product_package, vulnerability=self.vulnerability
+        )
+
+    def test_highest_precedence_preset_wins_without_fields_of_lower_preset(self):
+        high_preset = make_analysis_preset(self.dataspace, state=AnalysisPreset.State.EXPLOITABLE)
+        low_preset = make_analysis_preset(
+            self.dataspace,
+            state=AnalysisPreset.State.NOT_AFFECTED,
+            justification=AnalysisPreset.Justification.CODE_NOT_REACHABLE,
+        )
+        self.make_assigned_ruleset(precedence=200, preset=high_preset)
+        low_ruleset = self.make_assigned_ruleset(precedence=100, preset=low_preset)
+
+        reevaluate_product_rulesets(self.product)
+        analysis = self.get_analysis()
+        self.assertEqual(AnalysisPreset.State.EXPLOITABLE, analysis.state)
+        self.assertEqual("", analysis.justification)
+        self.assertEqual(high_preset, analysis.applied_by_preset)
+
+        reevaluate_ruleset_products(low_ruleset)
+        self.assertEqual(high_preset, self.get_analysis().applied_by_preset)
+
+    def test_batch_evaluations_apply_the_highest_precedence_preset(self):
+        high_preset = make_analysis_preset(self.dataspace, state=AnalysisPreset.State.EXPLOITABLE)
+        low_preset = make_analysis_preset(self.dataspace, state=AnalysisPreset.State.NOT_AFFECTED)
+        self.make_assigned_ruleset(precedence=200, preset=high_preset)
+        self.make_assigned_ruleset(precedence=100, preset=low_preset)
+
+        evaluate_all_products_vulnerability_triage_task()
+        self.assertEqual(high_preset, self.get_analysis().applied_by_preset)
+
+        VulnerabilityAnalysis.objects.all().delete()
+        call_command("evaluate_triage", self.dataspace.name, stdout=io.StringIO())
+        self.assertEqual(high_preset, self.get_analysis().applied_by_preset)
+
+    def test_stale_ruleset_keeps_analysis_of_a_shared_preset_still_matched(self):
+        preset = make_analysis_preset(self.dataspace, state=AnalysisPreset.State.NOT_AFFECTED)
+        high_ruleset = self.make_assigned_ruleset(precedence=200, preset=preset)
+        self.make_assigned_ruleset(precedence=100, preset=preset)
+        reevaluate_product_rulesets(self.product)
+
+        high_ruleset.rules_config = {"risk_score": {"is_active": True, "min_risk_score": 9.5}}
+        high_ruleset.save()
+        reevaluate_product_rulesets(self.product)
+        self.assertEqual(preset, self.get_analysis().applied_by_preset)
+
+    def test_stale_ruleset_deletes_analysis_of_a_shared_preset_no_longer_matched(self):
+        requester = create_user("requester", self.dataspace)
+        request_template = RequestTemplate.objects.create(
+            name="Template",
+            description="Header",
+            dataspace=self.dataspace,
+            content_type=ContentType.objects.get_for_model(Product),
+            created_by=requester,
+        )
+        preset = make_analysis_preset(self.dataspace, state=AnalysisPreset.State.NOT_AFFECTED)
+        rulesets = [
+            self.make_assigned_ruleset(precedence=precedence, preset=preset)
+            for precedence in [100, 200]
+        ]
+        for ruleset in rulesets:
+            ruleset.request_template = request_template
+            ruleset.save()
+        reevaluate_product_rulesets(self.product)
+        self.assertEqual(2, TriageRecord.objects.filter(request__isnull=False).count())
+
+        for ruleset in rulesets:
+            ruleset.rules_config = {"risk_score": {"is_active": True, "min_risk_score": 9.5}}
+            ruleset.save()
+        reevaluate_product_rulesets(self.product)
+        # The records are kept for their Request, but no longer match.
+        self.assertEqual(2, TriageRecord.objects.count())
+        self.assertFalse(VulnerabilityAnalysis.objects.exists())
+
+    def test_changing_or_clearing_the_ruleset_preset_removes_its_analyses(self):
+        first_preset = make_analysis_preset(
+            self.dataspace,
+            state=AnalysisPreset.State.NOT_AFFECTED,
+            justification=AnalysisPreset.Justification.CODE_NOT_REACHABLE,
+        )
+        second_preset = make_analysis_preset(self.dataspace, state=AnalysisPreset.State.IN_TRIAGE)
+        ruleset = self.make_assigned_ruleset(precedence=100, preset=first_preset)
+        reevaluate_product_rulesets(self.product)
+
+        ruleset.analysis_preset = second_preset
+        ruleset.save()
+        reevaluate_ruleset_products(ruleset, previous_preset_id=first_preset.pk)
+        analysis = self.get_analysis()
+        self.assertEqual(second_preset, analysis.applied_by_preset)
+        self.assertEqual("", analysis.justification)
+
+        ruleset.analysis_preset = None
+        ruleset.save()
+        reevaluate_ruleset_products(ruleset, previous_preset_id=second_preset.pk)
+        self.assertFalse(VulnerabilityAnalysis.objects.exists())
+
+    def test_deleting_a_preset_deletes_its_analyses(self):
+        preset = make_analysis_preset(self.dataspace, state=AnalysisPreset.State.NOT_AFFECTED)
+        self.make_assigned_ruleset(precedence=100, preset=preset)
+        reevaluate_product_rulesets(self.product)
+        self.assertTrue(VulnerabilityAnalysis.objects.exists())
+
+        preset.delete()
+        self.assertFalse(VulnerabilityAnalysis.objects.exists())
 
 
 class EvaluateAssignmentsTestCase(TestCase):

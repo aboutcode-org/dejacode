@@ -35,7 +35,7 @@ class Command(BaseCommand):
                 ruleset__enabled=True,
             )
             .select_related("product", "ruleset")
-            .order_by("product__name", "product__version", "-ruleset__precedence")
+            .order_by("product__name", "product__version", "ruleset__precedence")
         )
 
         assignment_count = assignments.count()
