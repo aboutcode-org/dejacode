@@ -25,6 +25,7 @@ from django.test import override_settings
 from django.urls import reverse
 
 import license_expression
+import requests
 from license_expression import Licensing
 from urllib3 import HTTPResponse
 from urllib3.exceptions import ProtocolError
@@ -2735,6 +2736,20 @@ class ComponentCatalogModelsTestCase(TestCase):
             package_data = collect_package_data(f"{server.url}/a.zip")
         self.assertEqual("a.zip", package_data["filename"])
         self.assertEqual(["/a.zip"], server.request_paths)
+
+    @mock.patch("requests.Session.get")
+    def test_collect_package_data_connection_error_message(self, mock_get):
+        url = "http://domain.com/a.zip"
+        for error in [requests.ConnectionError("Connection refused"), requests.Timeout("timeout")]:
+            mock_get.side_effect = error
+            with (
+                self.assertLogs("dejacode_toolkit", level="INFO") as captured,
+                self.assertRaises(DataCollectionException) as context,
+            ):
+                collect_package_data(url)
+            self.assertEqual(f"Could not download content: {url}", str(context.exception))
+            expected = [f"Could not download content: {error}"]
+            self.assertEqual(expected, [record.getMessage() for record in captured.records])
 
     def test_download_infer_package_url(self):
         url = "https://registry.npmjs.org/is-npm/-/is-npm-1.0.0.tgz"
