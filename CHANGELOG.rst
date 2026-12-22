@@ -1,6 +1,21 @@
 Release notes
 =============
 
+### Version 6.2.1
+
+* fix: UnboundLocalError in unsuccessful scan notifications by @rohanbuildai in https://github.com/aboutcode-org/dejacode/pull/635
+* fix(cpe): reject invalid zip archives in the collectcpes command by @tdruez in https://github.com/aboutcode-org/dejacode/pull/643
+* fix(download): enforce the package size limit while streaming the content by @tdruez in https://github.com/aboutcode-org/dejacode/pull/644
+* fix: correct VEX analysis scope, vulnerability refresh, policy webhooks and purl inference by @tdruez in https://github.com/aboutcode-org/dejacode/pull/650
+* fix(openvex): use valid IRIs for the document and vulnerability @id by @tdruez in https://github.com/aboutcode-org/dejacode/pull/652
+* fix(purl): strip the subpath from plain PURLs without qualifiers by @tdruez in https://github.com/aboutcode-org/dejacode/pull/653
+* fix(download): never read the body of redirect responses and availability checks by @tdruez in https://github.com/aboutcode-org/dejacode/pull/645
+* fix(download): bound the package collection time per request and the number of URLs by @tdruez in https://github.com/aboutcode-org/dejacode/pull/656
+* fix(security): block requests to private addresses and ignore external primary keys by @tdruez in https://github.com/aboutcode-org/dejacode/pull/657
+* docs: align the issue templates with the contribution guidelines by @tdruez in https://github.com/aboutcode-org/dejacode/pull/640
+* chore(deps): generate the VEX models as TypedDict and remove pydantic and msgspec by @tdruez in https://github.com/aboutcode-org/dejacode/pull/651
+* ci: speed up the test workflows by @tdruez in https://github.com/aboutcode-org/dejacode/pull/655
+
 ### Version 6.2.0
 
 * feat(import): add an option to improve packages from PurlDB after a product import by @tdruez in https://github.com/aboutcode-org/dejacode/pull/630
