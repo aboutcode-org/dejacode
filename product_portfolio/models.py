@@ -1649,6 +1649,8 @@ class ProductInventoryItem(ProductRelationshipMixin):
         ),
     )
 
+    objects = DataspacedManager.from_queryset(ProductSecuredQuerySet)()
+
     class Meta:
         managed = False
         db_table = "product_portfolio_productinventoryitem"

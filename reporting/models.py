@@ -34,6 +34,7 @@ from dje.models import DataspacedManager
 from dje.models import DataspacedModel
 from dje.models import DataspacedQuerySet
 from dje.models import HistoryFieldsMixin
+from dje.models import get_unsecured_manager
 from dje.models import is_secured
 from dje.models import secure_queryset_relational_fields
 from dje.utils import extract_name_version
@@ -203,11 +204,8 @@ class Query(HistoryFieldsMixin, DataspacedModel):
         if not order_fields:  # Force order by primary_key to prevent UnorderedObjectListWarning
             order_fields = [model._meta.pk.name]
 
-        if is_secured(manager):
-            qs = manager.get_queryset(user)
-        elif hasattr(manager, "product_secured"):  # Special case for the Request manager
-            qs = manager.product_secured(user)
-        else:
+        qs = get_user_secured_queryset(manager, user)
+        if qs is None:
             qs = manager.scope(self.dataspace)
 
         qs = secure_queryset_relational_fields(qs, user)
@@ -264,6 +262,44 @@ class Query(HistoryFieldsMixin, DataspacedModel):
         url = self.get_changelist_url()
         if url:
             return f"{url}?{urlencode(params)}"
+
+
+def get_user_secured_queryset(manager, user):
+    """Return the objects of a secured ``manager`` the ``user`` can view."""
+    if is_secured(manager):
+        return manager.get_queryset(user)
+
+    if hasattr(manager, "product_secured"):
+        secured_qs = manager.product_secured(user)
+        # Special case for the Request manager: the details of private Requests.
+        if hasattr(secured_qs, "with_details_permission"):
+            secured_qs = secured_qs.with_details_permission(user)
+        return secured_qs
+
+
+def get_secured_path_q(model, field_name, user):
+    """Return a Q limiting the related objects along ``field_name`` to the user's ones."""
+    # Otherwise, the values of hidden Products could be inferred from the results.
+    secured_path_q = Q()
+    path = []
+    for name in field_name.split("__"):
+        try:
+            field = model._meta.get_field(name)
+        except FieldDoesNotExist:
+            break
+        if not field.is_relation or not field.related_model:
+            break
+
+        path.append(name)
+        model = field.related_model
+        secured_qs = get_user_secured_queryset(model._default_manager, user)
+        if secured_qs is None:
+            continue
+
+        prefix = "__".join(path)
+        secured_path_q &= Q(**{f"{prefix}__in": secured_qs}) | Q(**{f"{prefix}__isnull": True})
+
+    return secured_path_q
 
 
 class Filter(DataspacedModel):
@@ -467,7 +503,18 @@ class Filter(DataspacedModel):
 
         q_object = Q(**{left_hand_side: right_hand_side})
 
-        return ~q_object if self.negate else q_object
+        model_class = self.query.content_type.model_class()
+        secured_path_q = get_secured_path_q(model_class, self.field_name, user)
+        if not secured_path_q:
+            return ~q_object if self.negate else q_object
+
+        q_object &= secured_path_q
+        if self.negate:
+            # A negated condition on a multi-valued relation does not apply to the same
+            # related object, the matching ids are excluded instead.
+            matching_ids = get_unsecured_manager(model_class).filter(q_object).values("pk")
+            return ~Q(pk__in=matching_ids)
+        return q_object
 
 
 class OrderField(DataspacedModel):
