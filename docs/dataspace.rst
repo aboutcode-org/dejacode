@@ -83,6 +83,19 @@ When you define a User, take note of specific essential fields:
   team have the DejaCode access that they need. Note that you will generally
   leave this field unchecked for most of your Users.
 
+Disabling and deleting Users
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A Superuser can disable or delete a User from its form, or several Users from the actions
+of the Users list:
+
+- **Set as inactive:** The User cannot log in anymore, and their data and history are
+  kept. Click :guilabel:`Re-send activation email` to enable the User again.
+- **Delete:** The User is permanently deleted. This is refused for a User who created,
+  modified, or deleted any object, as the history of those objects would be lost. Set
+  that User as inactive instead. With LDAP, a deleted User may be created again at the
+  next login: set the User as inactive to block the access.
+
 Cleaning up never activated Users
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -97,9 +110,9 @@ The Users are listed, and you will be prompted for confirmation before the delet
 The following options are available:
 
 - ``--dry-run``: List the Users without deleting them.
-- ``--include-invited``: Also delete the Users invited by an administrator who never
-  activated their account. Check the list first: the activation link of a User may still
-  be valid if an administrator sent it again recently.
+- ``--include-invited``: Also delete the Users invited or set as inactive by an
+  administrator, who never logged in. Check the list first: the activation link of a User
+  may still be valid if an administrator sent it again recently.
 - ``--noinput``: Do not prompt for confirmation, for use in a script.
 
 Users who logged in at least once are never deleted.

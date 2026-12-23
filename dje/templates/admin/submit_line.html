@@ -6,13 +6,7 @@
         {% if show_delete_link %}
             {% url opts|admin_urlname:'delete' original.pk|admin_urlquote as delete_url %}
             <li class="grp-float-left">
-                <a href="{% add_preserved_filters delete_url %}" class="grp-button grp-delete-link">
-                    {% if delete_button_label %}
-                        {% trans delete_button_label %}
-                    {% else %}
-                        {% trans "Delete" %}
-                    {% endif %}
-                </a>
+                <a href="{% add_preserved_filters delete_url %}" class="grp-button grp-delete-link">{% trans "Delete" %}</a>
             </li>
         {% endif %}
         <li class="grp-float-left">

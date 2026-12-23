@@ -178,6 +178,21 @@ class DejaCodeUserRegistrationTestCase(TestCase):
         user.refresh_from_db()
         self.assertFalse(user.is_active)
 
+    def test_user_registration_activation_key_of_deleted_account_is_rejected(self):
+        self.client.post(reverse("django_registration_register"), self.registration_data)
+        activation_key = get_activation_key_from_email(mail.outbox[1].body)
+        user = get_user_model().objects.get(username=self.registration_data["username"])
+
+        # Same username, for an account created after the key was issued.
+        user.delete()
+        user.date_joined = timezone.now() + timedelta(seconds=2)
+        user.save()
+
+        activation_url = reverse("django_registration_activate")
+        self.client.post(activation_url, data={"activation_key": activation_key})
+        user.refresh_from_db()
+        self.assertFalse(user.is_active)
+
     def test_user_registration_get_activation_key_timestamp(self):
         before_timestamp = int(time.time())
         activation_key = signing.dumps(obj="username", salt=REGISTRATION_SALT)

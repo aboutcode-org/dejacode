@@ -22,7 +22,8 @@ class Command(DataspacedCommand):
             "--include-invited",
             action="store_true",
             help=(
-                "Also delete the users invited by an administrator who never activated. "
+                "Also delete the users invited or set as inactive by an administrator, "
+                "who never logged in. "
                 "An activation link sent again recently may still be valid."
             ),
         )

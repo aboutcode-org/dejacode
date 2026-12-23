@@ -1648,7 +1648,7 @@ class DejacodeUserQuerySet(DataspacedQuerySet):
         if include_invited:
             return users
 
-        # Users invited by an administrator only set their password after the activation.
+        # Users invited or set as inactive by an administrator do not have a password.
         return users.exclude(password__startswith=UNUSABLE_PASSWORD_PREFIX)
 
 
@@ -1887,6 +1887,14 @@ class DejacodeUser(DataspaceForeignKeyValidationMixin, AbstractUser):
     def email_user(self, subject, message, from_email=None, **kwargs):
         """Wrap the method in a task."""
         send_mail_task.delay(subject, message, from_email, [self.email], **kwargs)
+
+    def set_inactive(self):
+        """Disable the account, a new activation email is required to enable it again."""
+        self.data_email_notification = False
+        self.workflow_email_notification = False
+        self.is_active = False
+        self.set_unusable_password()
+        self.save()
 
     def regenerate_api_key(self):
         """Regenerate the user API key."""

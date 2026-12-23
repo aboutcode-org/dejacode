@@ -144,12 +144,11 @@ class HistoryTestCase(TestCase):
 
         url = reverse("admin:dje_dejacodeuser_delete", args=[some_user.pk])
 
-        self.assertTrue(some_user.is_active)
-        data = {"post": "yes"}
-        response = self.client.post(url, data)
+        response = self.client.post(url, {"post": "yes"})
         self.assertRedirects(response, reverse("admin:dje_dejacodeuser_changelist"))
-        some_user.refresh_from_db()
-        self.assertFalse(some_user.is_active)
+        self.assertFalse(get_user_model().objects.filter(pk=some_user.pk).exists())
 
-        history = History.objects.get_for_object(some_user, action_flag=History.CHANGE).get()
-        self.assertEqual("Set as inactive.", history.change_message)
+        history = History.objects.get(object_id=some_user.pk)
+        self.assertEqual(History.DELETION, history.action_flag)
+        self.assertEqual("some_user", history.object_repr)
+        self.assertEqual(self.super_user, history.user)
