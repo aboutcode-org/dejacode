@@ -45,7 +45,9 @@ from product_portfolio.tests import make_product_dependency
 from product_portfolio.tests import make_product_item_purpose
 from product_portfolio.tests import make_product_package
 from product_portfolio.tests import make_product_status
+from vulnerabilities.models import VulnerabilityAnalysis
 from vulnerabilities.tests import make_vulnerability
+from vulnerabilities.tests import make_vulnerability_analysis
 from workflow.models import RequestTemplate
 
 
@@ -859,6 +861,28 @@ class ProductPortfolioModelsTestCase(TestCase):
         pc1.component = component1
         pc1.save()
         self.assertFalse(pc1.is_custom_component)
+
+    def test_productpackage_model_save_package_replaced_resets_vulnerability_analyses(self):
+        package1 = make_package(self.dataspace, package_url="pkg:pypi/django@1.0")
+        package2 = make_package(self.dataspace, package_url="pkg:pypi/django@2.0")
+        pp1 = make_product_package(self.product1, package=package1)
+        vulnerability = make_vulnerability(self.dataspace, affecting=[package1, package2])
+        analysis = make_vulnerability_analysis(
+            pp1, vulnerability, state=VulnerabilityAnalysis.State.NOT_AFFECTED
+        )
+
+        pp1.update(license_expression="mit")
+        analysis.refresh_from_db()
+        self.assertEqual(VulnerabilityAnalysis.State.NOT_AFFECTED, analysis.state)
+
+        status, product_package = self.product1.assign_object(
+            package2, self.super_user, replace_version=True
+        )
+        self.assertEqual(("updated", pp1), (status, product_package))
+        analysis.refresh_from_db()
+        self.assertEqual(VulnerabilityAnalysis.State.IN_TRIAGE, analysis.state)
+        self.assertEqual("", analysis.justification)
+        self.assertEqual(package2, analysis.package)
 
     def test_productpackage_model_update_license_unknown(self):
         package1 = make_package(self.dataspace, declared_license_expression="mit")

@@ -8,6 +8,7 @@
 
 from django.db.models.signals import post_delete
 from django.db.models.signals import post_save
+from django.db.models.signals import pre_delete
 from django.dispatch import receiver
 
 from vulnerabilities.triage.engine import reevaluate_product_rulesets
@@ -31,3 +32,11 @@ def reevaluate_on_analysis_change(sender, instance, **kwargs):
 def reevaluate_on_product_package_change(sender, instance, **kwargs):
     """Re-evaluate triage when a package is added, removed, or updated in a product."""
     reevaluate_product_rulesets(instance.product)
+
+
+@receiver(pre_delete, sender="vulnerabilities_triage.AnalysisPreset")
+def delete_applied_analyses_on_preset_delete(sender, instance, **kwargs):
+    """Delete the analyses applied by a deleted preset."""
+    # Without their preset, they would pass for user-owned analyses and never be
+    # updated or removed by the engine.
+    instance.applied_analyses.all().delete()

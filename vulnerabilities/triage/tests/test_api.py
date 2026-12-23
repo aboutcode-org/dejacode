@@ -190,6 +190,44 @@ class TriageRulesetAPITestCase(TestCase):
         record = TriageRecord.objects.get()
         self.assertEqual(vulnerability, record.vulnerability)
 
+    def make_preset_analysis(self):
+        product = make_product(self.dataspace)
+        package = make_package(self.dataspace)
+        make_product_package(product, package=package)
+        make_vulnerability(self.dataspace, affecting=package, risk_score=9.0)
+        preset = make_analysis_preset(self.dataspace, state=AnalysisPreset.State.NOT_AFFECTED)
+        self.ruleset.rules_config = {"risk_score": {"is_active": True, "min_risk_score": 8.0}}
+        self.ruleset.analysis_preset = preset
+        self.ruleset.save()
+        make_product_triage_ruleset(product, ruleset=self.ruleset)
+        evaluate_ruleset(self.ruleset, product)
+        self.assertEqual(1, preset.applied_analyses.count())
+        return preset
+
+    def test_api_triageruleset_endpoint_clearing_the_preset_removes_its_analyses(self):
+        self.client.login(username="super_user", password="secret")
+        preset = self.make_preset_analysis()
+
+        data = {"analysis_preset": None}
+        response = self.client.patch(self.detail_url, data=data, content_type="application/json")
+
+        self.assertEqual(status.HTTP_200_OK, response.status_code)
+        self.assertEqual(0, preset.applied_analyses.count())
+        self.assertEqual(1, TriageRecord.objects.count())
+
+    def test_api_triageruleset_endpoint_disabling_and_clearing_the_preset_removes_its_analyses(
+        self,
+    ):
+        self.client.login(username="super_user", password="secret")
+        preset = self.make_preset_analysis()
+
+        data = {"enabled": False, "analysis_preset": None}
+        response = self.client.patch(self.detail_url, data=data, content_type="application/json")
+
+        self.assertEqual(status.HTTP_200_OK, response.status_code)
+        self.assertEqual(0, preset.applied_analyses.count())
+        self.assertFalse(TriageRecord.objects.exists())
+
     def test_api_triageruleset_endpoint_disabling_deletes_its_triage_records(self):
         self.client.login(username="super_user", password="secret")
         product = make_product(self.dataspace)

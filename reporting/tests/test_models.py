@@ -45,6 +45,7 @@ from product_portfolio.models import Product
 from product_portfolio.models import ProductComponent
 from product_portfolio.models import ProductComponentAssignedLicense
 from product_portfolio.models import ProductInventoryItem
+from product_portfolio.models import ProductPackage
 from reporting.fields import BooleanSelect
 from reporting.fields import DateFieldFilterSelect
 from reporting.forms import get_model_data_for_column_template
@@ -269,6 +270,13 @@ class QueryTestCase(TestCase):
         )
         self.assertEqual([request2], list(query1.get_qs(user=self.basic_user)))
         self.assertEqual([], list(query1.get_qs()))
+
+        # The details of a private Request are limited to its requester and staff.
+        request2.update(is_private=True)
+        self.assertEqual([], list(query1.get_qs(user=self.basic_user)))
+        self.assertEqual(
+            [request1, request2], list(query1.get_qs(user=self.super_user).order_by("id"))
+        )
 
     def test_query_get_qs_containment_filter_not_validated(self):
         Package.objects.create(
@@ -640,6 +648,88 @@ class QueryTestCase(TestCase):
         filter1.value = 99999  # non-existing id
         filter1.save()
         self.assertTrue(isinstance(query1.get_qs(), EmptyQuerySet))
+
+    def test_query_filter_on_related_product_values_is_scoped_to_user(self):
+        package = Package.objects.create(filename="package.zip", dataspace=self.dataspace)
+        visible_product = Product.objects.create(
+            name="visible", version="1.0", owner=self.owner, dataspace=self.dataspace
+        )
+        hidden_product = Product.objects.create(
+            name="hidden", version="1.0", owner=self.owner, dataspace=self.dataspace
+        )
+        for product in [visible_product, hidden_product]:
+            ProductPackage.objects.create(
+                product=product, package=package, notes=product.name, dataspace=self.dataspace
+            )
+        assign_perm("view_product", self.basic_user, visible_product)
+
+        package_ct = ContentType.objects.get_for_model(Package)
+        query = Query.objects.create(
+            dataspace=self.dataspace, name="Packages", content_type=package_ct, operator="and"
+        )
+        filter_ = Filter.objects.create(
+            dataspace=self.dataspace,
+            query=query,
+            field_name="productpackages__product__name",
+            lookup="exact",
+            value="hidden",
+        )
+        self.assertEqual([package], list(query.get_qs(user=self.super_user)))
+        self.assertEqual([], list(query.get_qs(user=self.basic_user)))
+
+        filter_.update(value="visible")
+        self.assertEqual([package], list(query.get_qs(user=self.basic_user)))
+
+        filter_.update(value="hidden", negate=True)
+        self.assertEqual([], list(query.get_qs(user=self.super_user)))
+        self.assertEqual([package], list(query.get_qs(user=self.basic_user)))
+
+        other_product = Product.objects.create(
+            name="other", version="1.0", owner=self.owner, dataspace=self.dataspace
+        )
+        product_ct = ContentType.objects.get_for_model(Product)
+        product_query = Query.objects.create(
+            dataspace=self.dataspace, name="Products", content_type=product_ct, operator="and"
+        )
+        Filter.objects.create(
+            dataspace=self.dataspace,
+            query=product_query,
+            field_name="productpackages__package__filename",
+            lookup="exact",
+            value="package.zip",
+            negate=True,
+        )
+        self.assertEqual([other_product], list(product_query.get_qs(user=self.super_user)))
+
+        inventory_filter = Filter.objects.create(
+            dataspace=self.dataspace,
+            query=query,
+            field_name="productinventoryitem__notes",
+            lookup="exact",
+            value="hidden",
+        )
+        filter_.delete()
+        self.assertEqual([package], list(query.get_qs(user=self.super_user)))
+        self.assertEqual([], list(query.get_qs(user=self.basic_user)))
+        inventory_filter.update(value="visible")
+        self.assertEqual([package], list(query.get_qs(user=self.basic_user)))
+
+        inventory_item_ct = ContentType.objects.get_for_model(ProductInventoryItem)
+        inventory_query = Query.objects.create(
+            dataspace=self.dataspace,
+            name="Inventory",
+            content_type=inventory_item_ct,
+            operator="and",
+        )
+        Filter.objects.create(
+            dataspace=self.dataspace,
+            query=inventory_query,
+            field_name="item",
+            lookup="exact",
+            value="package.zip",
+        )
+        inventory_items = inventory_query.get_qs(user=self.basic_user)
+        self.assertEqual(["visible"], [item.notes for item in inventory_items])
 
     def test_query_with_product_descendant_lookup(self):
         component_ct = ContentType.objects.get_for_model(Component)

@@ -11,6 +11,7 @@ import logging
 from django.apps import apps
 from django.utils import timezone
 
+from vulnerabilities.triage.models import PRESET_CONTENT_FIELDS
 from vulnerabilities.triage.models import ProductTriageRuleset
 from vulnerabilities.triage.models import TriageRecord
 from vulnerabilities.triage.rules import RULE_REGISTRY
@@ -108,19 +109,34 @@ def apply_preset_for_vulnerabilities(preset, product, vulnerability_ids):
             preset.apply_to_analysis(analysis)
         else:
             analysis = existing
+            # A previous preset may have set fields that this preset leaves blank.
+            for field_name in [*PRESET_CONTENT_FIELDS, "is_reachable"]:
+                default_value = analysis._meta.get_field(field_name).get_default()
+                setattr(analysis, field_name, default_value)
             preset.apply_to_analysis(analysis)
 
         analysis.applied_by_preset = preset
         analysis.save()
 
 
-def delete_preset_analyses_for_product(preset_id, product, vulnerability_ids):
-    """
-    Delete VulnerabilityAnalysis records applied by the given preset for the given
-    product and vulnerability set.
-    """
+def delete_preset_analyses_for_product(preset_id, product, vulnerability_ids, ruleset):
+    """Delete the preset analyses of the vulnerabilities no other ruleset still matches."""
     VulnerabilityAnalysis = apps.get_model("vulnerabilities", "VulnerabilityAnalysis")
     ProductPackage = apps.get_model("product_portfolio", "ProductPackage")
+
+    # Matches are computed again: a stale record is kept while it has a Request.
+    other_assignments = (
+        ProductTriageRuleset.objects.filter(
+            product=product,
+            ruleset__enabled=True,
+            ruleset__analysis_preset_id=preset_id,
+        )
+        .exclude(ruleset=ruleset)
+        .select_related("ruleset")
+    )
+    for assignment in other_assignments:
+        still_matched = collect_matches(ruleset=assignment.ruleset, product=product)
+        vulnerability_ids = set(vulnerability_ids) - still_matched.keys()
 
     product_package_ids = list(
         ProductPackage.objects.filter(product=product).values_list("id", flat=True)
@@ -129,6 +145,17 @@ def delete_preset_analyses_for_product(preset_id, product, vulnerability_ids):
         product_package_id__in=product_package_ids,
         vulnerability_id__in=vulnerability_ids,
         applied_by_preset_id=preset_id,
+    ).delete()
+
+
+def delete_replaced_preset_analyses(ruleset, preset_id):
+    """Delete the analyses applied by a former preset of the ruleset on its products."""
+    # The other rulesets applying this preset re-apply it when the products are evaluated.
+    VulnerabilityAnalysis = apps.get_model("vulnerabilities", "VulnerabilityAnalysis")
+
+    VulnerabilityAnalysis.objects.filter(
+        applied_by_preset_id=preset_id,
+        product__product_triage_rulesets__ruleset=ruleset,
     ).delete()
 
 
@@ -186,6 +213,7 @@ def sync_triage_records(ruleset, product, matched_rules_per_vulnerability_id, ap
                 preset_id=ruleset.analysis_preset_id,
                 product=product,
                 vulnerability_ids=stale_vulnerability_ids,
+                ruleset=ruleset,
             )
 
     # Records with an open Request are kept so a later rematch reconnects to it (via the
@@ -268,9 +296,27 @@ def evaluate_assignments(assignments):
 
 def reevaluate_product_rulesets(product, apply_preset=True):
     """Re-evaluate all enabled triage rulesets currently assigned to the product."""
-    assignments = ProductTriageRuleset.objects.filter(
-        product=product, ruleset__enabled=True
-    ).select_related("ruleset", "ruleset__analysis_preset")
+    # Lowest precedence first: the preset of the highest precedence ruleset is applied
+    # last and wins on the vulnerabilities matched by several rulesets.
+    assignments = (
+        ProductTriageRuleset.objects.filter(product=product, ruleset__enabled=True)
+        .select_related("ruleset", "ruleset__analysis_preset")
+        .order_by("ruleset__precedence")
+    )
 
     for assignment in assignments:
         evaluate_ruleset(ruleset=assignment.ruleset, product=product, apply_preset=apply_preset)
+
+
+def reevaluate_ruleset_products(ruleset, previous_preset_id=None):
+    """Re-evaluate the products assigned to the ruleset after a change of the ruleset."""
+    if previous_preset_id and previous_preset_id != ruleset.analysis_preset_id:
+        delete_replaced_preset_analyses(ruleset=ruleset, preset_id=previous_preset_id)
+
+    if not ruleset.enabled:
+        # Records with an open Request are kept so re-enabling the ruleset reconnects to
+        # it instead of opening a duplicate Request.
+        ruleset.triage_records.filter(request__isnull=True).delete()
+
+    for assignment in ruleset.product_triage_rulesets.select_related("product"):
+        reevaluate_product_rulesets(assignment.product)
