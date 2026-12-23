@@ -13,6 +13,7 @@ from os.path import join
 from unittest import mock
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import make_password
 from django.core import management
 from django.core.management.base import CommandError
 from django.test import TestCase
@@ -163,9 +164,9 @@ class CleanupUsersCommandTestCase(TestCase):
     def setUp(self):
         self.dataspace = Dataspace.objects.create(name="Evaluation")
         other_dataspace = Dataspace.objects.create(name="Other")
-        self.admin = create_superuser("admin", self.dataspace)
+        create_superuser("admin", self.dataspace)
         create_never_activated_user("registered", self.dataspace)
-        create_never_activated_user("invited", self.dataspace, added_by=self.admin)
+        create_never_activated_user("invited", self.dataspace, password=make_password(None))
         create_never_activated_user("other", other_dataspace)
 
     def call_cleanupusers(self, **options):

@@ -13,8 +13,7 @@ from dje.models import DejacodeUser
 class Command(DataspacedCommand):
     help = (
         "Delete the self-registered users of a given Dataspace who did not activate their "
-        "account before the activation link expired. "
-        "Accounts disabled by an administrator are kept."
+        "account before the activation link expired."
     )
 
     def add_arguments(self, parser):
@@ -22,7 +21,10 @@ class Command(DataspacedCommand):
         parser.add_argument(
             "--include-invited",
             action="store_true",
-            help="Also delete the users added by an administrator who never activated.",
+            help=(
+                "Also delete the users invited by an administrator who never activated. "
+                "An activation link sent again recently may still be valid."
+            ),
         )
         parser.add_argument(
             "--dry-run",

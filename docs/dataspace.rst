@@ -97,13 +97,12 @@ The Users are listed, and you will be prompted for confirmation before the delet
 The following options are available:
 
 - ``--dry-run``: List the Users without deleting them.
-- ``--include-invited``: Also delete the Users added by an administrator who never
-  activated their account.
+- ``--include-invited``: Also delete the Users invited by an administrator who never
+  activated their account. Check the list first: the activation link of a User may still
+  be valid if an administrator sent it again recently.
 - ``--noinput``: Do not prompt for confirmation, for use in a script.
 
-Users who logged in at least once, and Users disabled by an administrator, are never
-deleted. Sending a new activation email postpones the deletion until the new link
-expires.
+Users who logged in at least once are never deleted.
 
 User Permission Groups
 ----------------------

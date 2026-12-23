@@ -1800,7 +1800,7 @@ class DejacodeUserAdmin(
         obj.is_active = False
         obj.set_unusable_password()
         obj.save()
-        History.log_change(request.user, obj, History.SET_AS_INACTIVE)
+        History.log_change(request.user, obj, "Set as inactive.")
 
     def get_actions(self, request):
         """
@@ -1818,7 +1818,7 @@ class DejacodeUserAdmin(
     def set_inactive(self, request, queryset):
         # Execute before the `update()` or the QuerySet will be empty
         for obj in queryset:
-            History.log_change(request.user, obj, History.SET_AS_INACTIVE)
+            History.log_change(request.user, obj, "Set as inactive.")
 
         count = queryset.update(
             is_active=False,
@@ -1882,7 +1882,6 @@ class DejacodeUserAdmin(
         user.set_unusable_password()
         user.save()
         send_activation_email(user, request)
-        History.log_change(request.user, user, History.ACTIVATION_EMAIL_SENT)
         self.message_user(request, self.activation_email_msg, messages.SUCCESS)
         return self.response_post_save_change(request, obj=user)
 

@@ -14,6 +14,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth import password_validation
 from django.contrib.auth.hashers import get_hasher
+from django.contrib.auth.hashers import make_password
 from django.contrib.auth.management.commands import changepassword
 from django.contrib.auth.models import Group
 from django.core import mail
@@ -31,7 +32,6 @@ from django_registration.backends.activation.views import REGISTRATION_SALT
 
 from dje.filters import DataspaceFilter
 from dje.models import Dataspace
-from dje.models import History
 from dje.registration import DejaCodeActivationView
 from dje.tests import add_perms
 from dje.tests import create
@@ -419,10 +419,6 @@ class UsersTestCase(TestCase):
         )
         self.assertContains(response, "DejaCode Password Assistance")
 
-        history_entry = History.objects.get_for_object(self.other_user).get()
-        self.assertEqual(self.nexb_user, history_entry.user)
-        self.assertEqual("Activation email sent.", history_entry.get_change_message())
-
     def test_user_admin_changeform_group_field_includes_link_to_details(self):
         self.client.login(username="nexb_user", password="secret")
         url = reverse("admin:dje_dejacodeuser_add")
@@ -800,10 +796,10 @@ class DejaCodeUserModelTestCase(TestCase):
         self.assertNotIn(inactive, admins_actives_qs)
 
     def test_user_model_queryset_never_activated(self):
-        admin = create_superuser("admin", self.dataspace)
-        create_user("active", self.dataspace)
         registered = create_never_activated_user("registered", self.dataspace)
-        invited = create_never_activated_user("invited", self.dataspace, added_by=admin)
+        invited = create_never_activated_user(
+            "invited", self.dataspace, password=make_password(None)
+        )
         user_qs = get_user_model().objects
 
         self.assertQuerySetEqual([registered], user_qs.never_activated())
@@ -818,59 +814,21 @@ class DejaCodeUserModelTestCase(TestCase):
         create_never_activated_user("activated", self.dataspace, is_active=True)
         create_never_activated_user("logged_in", self.dataspace, last_login=now)
         create_never_activated_user("valid_link", self.dataspace, date_joined=valid_link_date)
-        unknown_origin = create_never_activated_user("unknown_origin", self.dataspace)
-        History.objects.get_for_object(unknown_origin).delete()
-        disabled_before_django3 = create_never_activated_user("django2", self.dataspace)
-        legacy_message = [{"changed": {"fields": ["is_active"]}}]
-        History.log_change(disabled_before_django3, disabled_before_django3, legacy_message)
 
         user_qs = get_user_model().objects
         self.assertQuerySetEqual([], user_qs.never_activated(include_invited=True))
-
-    def test_user_model_queryset_never_activated_changed_by_admin(self):
-        admin = create_superuser("admin", self.dataspace)
-        users = {
-            username: create_never_activated_user(username, self.dataspace, is_active=True)
-            for username in ["from_action", "from_delete", "from_form"]
-        }
-        invited = create_never_activated_user("invited", self.dataspace, added_by=admin)
-        self.client.login(username=admin.username, password="secret")
-
-        data = {"_selected_action": [users["from_action"].pk], "action": "set_inactive"}
-        self.client.post(reverse("admin:dje_dejacodeuser_changelist"), data)
-        delete_url = reverse("admin:dje_dejacodeuser_delete", args=[users["from_delete"].pk])
-        self.client.post(delete_url, {"post": "yes"})
-        for user in [users["from_form"], invited]:
-            change_url = reverse("admin:dje_dejacodeuser_change", args=[user.pk])
-            data = {
-                "username": user.username,
-                "email": user.email,
-                "dataspace": self.dataspace.pk,
-                "company": "Company",
-            }
-            self.assertEqual(302, self.client.post(change_url, data).status_code)
-
-        user_qs = get_user_model().objects
-        self.assertEqual(4, user_qs.filter(is_active=False, last_login=None).count())
-        self.assertEqual(4, History.objects.filter(action_flag=History.CHANGE).count())
-        # Only the disabled users are protected, not the ones with another change.
-        self.assertQuerySetEqual([invited], user_qs.never_activated(include_invited=True))
 
     def test_user_model_queryset_never_activated_after_new_activation_email(self):
         admin = create_superuser("admin", self.dataspace)
         registered = create_never_activated_user("registered", self.dataspace)
         user_qs = get_user_model().objects
+        self.assertQuerySetEqual([registered], user_qs.never_activated())
 
         self.client.login(username=admin.username, password="secret")
         self.client.post(
             reverse("admin:dje_dejacodeuser_send_activation_email", args=[registered.pk])
         )
-        self.assertQuerySetEqual([], user_qs.never_activated(include_invited=True))
-
-        expired_date = timezone.now() - timedelta(days=settings.ACCOUNT_ACTIVATION_DAYS + 1)
-        email_entries = History.objects.filter(change_message=History.ACTIVATION_EMAIL_SENT)
-        self.assertEqual(1, email_entries.update(action_time=expired_date))
-        self.assertQuerySetEqual([registered], user_qs.never_activated())
+        self.assertQuerySetEqual([], user_qs.never_activated())
 
     def test_user_model_create_api_token(self):
         user = create_user("active", self.dataspace)
