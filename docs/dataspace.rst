@@ -109,6 +109,8 @@ registration. Delete those Users with the ``cleanupusers`` management command::
 The Users are listed, and you will be prompted for confirmation before the deletion.
 The following options are available:
 
+- ``--all-dataspaces``: Delete the Users of all the Dataspaces. Use it in place of the
+  Dataspace name.
 - ``--dry-run``: List the Users without deleting them.
 - ``--include-invited``: Also delete the Users invited or set as inactive by an
   administrator, who never logged in. Check the list first: the activation link of a User

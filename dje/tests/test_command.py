@@ -182,7 +182,7 @@ class CleanupUsersCommandTestCase(TestCase):
 
     def test_management_command_cleanupusers(self):
         output = self.call_cleanupusers(interactive=False)
-        self.assertIn("registered 'registered@email.com'", output)
+        self.assertIn("Evaluation registered 'registered@email.com'", output)
         self.assertNotIn("invited", output)
         self.assertIn("1 user(s) deleted.", output)
         self.assertUsernames(["admin", "invited", "other"])
@@ -195,9 +195,28 @@ class CleanupUsersCommandTestCase(TestCase):
         self.assertIn("2 user(s) deleted.", output)
         self.assertUsernames(["admin", "other"])
 
+    def test_management_command_cleanupusers_all_dataspaces(self):
+        output = StringIO()
+        management.call_command(
+            "cleanupusers", all_dataspaces=True, interactive=False, stdout=output, no_color=True
+        )
+        self.assertIn("Evaluation registered ", output.getvalue())
+        self.assertIn("Other other ", output.getvalue())
+        self.assertIn("2 user(s) deleted.", output.getvalue())
+        self.assertUsernames(["admin", "invited"])
+
+    def test_management_command_cleanupusers_dataspace_or_all_dataspaces(self):
+        with self.assertRaisesMessage(CommandError, "one of the arguments"):
+            management.call_command("cleanupusers", interactive=False)
+        with self.assertRaisesMessage(CommandError, "not allowed with argument"):
+            management.call_command("cleanupusers", "Evaluation", "--all-dataspaces", "--noinput")
+        with self.assertRaisesMessage(CommandError, "does not exit"):
+            management.call_command("cleanupusers", "Unknown", interactive=False)
+        self.assertUsernames(["admin", "invited", "other", "registered"])
+
     def test_management_command_cleanupusers_dry_run(self):
         output = self.call_cleanupusers(dry_run=True)
-        self.assertIn("registered 'registered@email.com'", output)
+        self.assertIn("Evaluation registered 'registered@email.com'", output)
         self.assertIn("1 user(s) would be deleted.", output)
         self.assertUsernames(["admin", "invited", "other", "registered"])
 
@@ -210,7 +229,7 @@ class CleanupUsersCommandTestCase(TestCase):
     def test_management_command_cleanupusers_confirmation(self):
         with mock.patch("builtins.input", return_value="no") as mock_input:
             output = self.call_cleanupusers()
-        self.assertIn('delete 1 user(s) of the "Evaluation" Dataspace', mock_input.call_args[0][0])
+        self.assertIn("This will delete 1 user(s).", mock_input.call_args[0][0])
         self.assertIn("Cleanup cancelled.", output)
         self.assertUsernames(["admin", "invited", "other", "registered"])
 

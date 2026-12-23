@@ -12,12 +12,18 @@ from dje.models import DejacodeUser
 
 class Command(DataspacedCommand):
     help = (
-        "Delete the self-registered users of a given Dataspace who did not activate their "
+        "Delete the self-registered users of one or all Dataspaces who did not activate their "
         "account before the activation link expired."
     )
 
     def add_arguments(self, parser):
-        super().add_arguments(parser)
+        dataspace_group = parser.add_mutually_exclusive_group(required=True)
+        dataspace_group.add_argument("dataspace", nargs="?", help="Name of the Dataspace.")
+        dataspace_group.add_argument(
+            "--all-dataspaces",
+            action="store_true",
+            help="Delete the users of all the Dataspaces.",
+        )
         parser.add_argument(
             "--include-invited",
             action="store_true",
@@ -41,11 +47,11 @@ class Command(DataspacedCommand):
         )
 
     def handle(self, *args, **options):
-        super().handle(*args, **options)
+        users = DejacodeUser.objects.never_activated(include_invited=options["include_invited"])
+        if not options["all_dataspaces"]:
+            super().handle(*args, **options)
+            users = users.scope(self.dataspace)
 
-        users = DejacodeUser.objects.scope(self.dataspace).never_activated(
-            include_invited=options["include_invited"]
-        )
         user_count = users.count()
         if not user_count:
             self.stdout.write("No users to delete.")
@@ -53,7 +59,9 @@ class Command(DataspacedCommand):
 
         for user in users.iterator():
             # The email validator accepts control characters: escaped for the terminal.
-            self.stdout.write(f"{user.username} {user.email!r} {user.date_joined:%Y-%m-%d}")
+            self.stdout.write(
+                f"{user.dataspace} {user.username} {user.email!r} {user.date_joined:%Y-%m-%d}"
+            )
 
         if options["dry_run"]:
             self.stdout.write(f"{user_count} user(s) would be deleted.")
@@ -61,7 +69,7 @@ class Command(DataspacedCommand):
 
         if options["interactive"]:
             confirm = input(
-                f'This will delete {user_count} user(s) of the "{self.dataspace}" Dataspace.\n'
+                f"This will delete {user_count} user(s).\n"
                 "Are you sure you want to do this?\n\n"
                 "    Type 'yes' to continue, or 'no' to cancel: "
             )
