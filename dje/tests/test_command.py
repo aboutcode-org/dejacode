@@ -10,6 +10,7 @@ from collections import OrderedDict
 from io import StringIO
 from os.path import dirname
 from os.path import join
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.core import management
@@ -22,6 +23,8 @@ from dje.management import POLICY_MODELS
 from dje.management import REPORTING_MODELS
 from dje.models import Dataspace
 from dje.models import get_unsecured_manager
+from dje.tests import create_never_activated_user
+from dje.tests import create_superuser
 
 
 class CommandsTestCase(TestCase):
@@ -154,3 +157,63 @@ class CommandsTestCase(TestCase):
         output = output.getvalue()
         self.assertIn("Data copy completed.", output)
         self.assertNotIn("Error", output)
+
+
+class CleanupUsersCommandTestCase(TestCase):
+    def setUp(self):
+        self.dataspace = Dataspace.objects.create(name="Evaluation")
+        other_dataspace = Dataspace.objects.create(name="Other")
+        self.admin = create_superuser("admin", self.dataspace)
+        create_never_activated_user("registered", self.dataspace)
+        create_never_activated_user("invited", self.dataspace, added_by=self.admin)
+        create_never_activated_user("other", other_dataspace)
+
+    def call_cleanupusers(self, **options):
+        output = StringIO()
+        management.call_command(
+            "cleanupusers", "Evaluation", stdout=output, no_color=True, **options
+        )
+        return output.getvalue()
+
+    def assertUsernames(self, expected):
+        usernames = get_user_model().objects.values_list("username", flat=True)
+        self.assertQuerySetEqual(expected, usernames)
+
+    def test_management_command_cleanupusers(self):
+        output = self.call_cleanupusers(interactive=False)
+        self.assertIn("registered 'registered@email.com'", output)
+        self.assertNotIn("invited", output)
+        self.assertIn("1 user(s) deleted.", output)
+        self.assertUsernames(["admin", "invited", "other"])
+
+        output = self.call_cleanupusers(interactive=False)
+        self.assertEqual("No users to delete.\n", output)
+
+    def test_management_command_cleanupusers_include_invited(self):
+        output = self.call_cleanupusers(interactive=False, include_invited=True)
+        self.assertIn("2 user(s) deleted.", output)
+        self.assertUsernames(["admin", "other"])
+
+    def test_management_command_cleanupusers_dry_run(self):
+        output = self.call_cleanupusers(dry_run=True)
+        self.assertIn("registered 'registered@email.com'", output)
+        self.assertIn("1 user(s) would be deleted.", output)
+        self.assertUsernames(["admin", "invited", "other", "registered"])
+
+    def test_management_command_cleanupusers_escapes_control_characters(self):
+        create_never_activated_user("escape", self.dataspace, email='"\x1b[2K"@email.com')
+        output = self.call_cleanupusers(dry_run=True)
+        self.assertIn(r"""escape '"\x1b[2K"@email.com'""", output)
+        self.assertNotIn("\x1b", output)
+
+    def test_management_command_cleanupusers_confirmation(self):
+        with mock.patch("builtins.input", return_value="no") as mock_input:
+            output = self.call_cleanupusers()
+        self.assertIn('delete 1 user(s) of the "Evaluation" Dataspace', mock_input.call_args[0][0])
+        self.assertIn("Cleanup cancelled.", output)
+        self.assertUsernames(["admin", "invited", "other", "registered"])
+
+        with mock.patch("builtins.input", return_value="yes"):
+            output = self.call_cleanupusers()
+        self.assertIn("1 user(s) deleted.", output)
+        self.assertUsernames(["admin", "invited", "other"])

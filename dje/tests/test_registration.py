@@ -238,6 +238,16 @@ class DejaCodeUserRegistrationTestCase(TestCase):
         user.refresh_from_db()
         self.assertFalse(user.is_active)
 
+    def test_user_registration_never_activated(self):
+        self.client.post(reverse("django_registration_register"), self.registration_data)
+        user_qs = get_user_model().objects
+        user = user_qs.get(username=self.registration_data["username"])
+        self.assertQuerySetEqual([], user_qs.never_activated())
+
+        expired_date = timezone.now() - timedelta(days=settings.ACCOUNT_ACTIVATION_DAYS + 1)
+        user_qs.filter(pk=user.pk).update(date_joined=expired_date)
+        self.assertQuerySetEqual([user], user_qs.never_activated())
+
     def test_user_registration_activate_unknown_user(self):
         # Generate a key for a user that doesn't exist
         bogus_key = signing.dumps(obj="nonexistent_user", salt=REGISTRATION_SALT)

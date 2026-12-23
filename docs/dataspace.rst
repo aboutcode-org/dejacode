@@ -83,6 +83,27 @@ When you define a User, take note of specific essential fields:
   team have the DejaCode access that they need. Note that you will generally
   leave this field unchecked for most of your Users.
 
+Cleaning up never activated Users
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The activation link sent to a new User expires after 10 days. The username and email
+address of a self-registered User who missed that period remain in use, which prevents
+a new registration. Delete those Users with the ``cleanupusers`` management command::
+
+    ./manage.py cleanupusers <dataspace_name>
+
+The Users are listed, and you will be prompted for confirmation before the deletion.
+The following options are available:
+
+- ``--dry-run``: List the Users without deleting them.
+- ``--include-invited``: Also delete the Users added by an administrator who never
+  activated their account.
+- ``--noinput``: Do not prompt for confirmation, for use in a script.
+
+Users who logged in at least once, and Users disabled by an administrator, are never
+deleted. Sending a new activation email postpones the deletion until the new link
+expires.
+
 User Permission Groups
 ----------------------
 

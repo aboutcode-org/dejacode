@@ -12,6 +12,7 @@ import operator
 import uuid
 from collections import defaultdict
 from contextlib import suppress
+from datetime import timedelta
 from functools import reduce
 from itertools import groupby
 from operator import attrgetter
@@ -35,6 +36,7 @@ from django.core.serializers import serialize
 from django.core.serializers.base import SerializationError
 from django.core.validators import EMPTY_VALUES
 from django.db import models
+from django.db.models.functions import Cast
 from django.forms.utils import flatatt
 from django.template.defaultfilters import capfirst
 from django.urls import NoReverseMatch
@@ -1635,6 +1637,41 @@ class DejacodeUserQuerySet(DataspacedQuerySet):
     def admins(self):
         return self.filter(is_staff=True)
 
+    def never_activated(self, include_invited=False):
+        """Filter the self-registered users who did not activate before the link expired."""
+        expiration_date = timezone.now() - timedelta(days=settings.ACCOUNT_ACTIVATION_DAYS)
+
+        history_entries = History.objects.filter(
+            content_type=ContentType.objects.get_for_model(self.model),
+            object_id=Cast(models.OuterRef("pk"), models.TextField()),
+        )
+        additions = history_entries.filter(action_flag=History.ADDITION)
+        if not include_invited:
+            additions = additions.filter(user=models.OuterRef("pk"))
+
+        # Deleting an account disabled by an administrator would let its owner register again.
+        # The admin form records the label of the changed fields, their name before Django 3.0.
+        is_disabled = (
+            models.Q(change_message=History.SET_AS_INACTIVE)
+            | models.Q(change_message__contains='"Active"')
+            | models.Q(change_message__contains="is_active")
+        )
+        has_valid_link = models.Q(
+            change_message=History.ACTIVATION_EMAIL_SENT,
+            action_time__gte=expiration_date,
+        )
+        blocking_changes = history_entries.filter(
+            is_disabled | has_valid_link, action_flag=History.CHANGE
+        )
+
+        return self.filter(
+            models.Exists(additions),
+            ~models.Exists(blocking_changes),
+            is_active=False,
+            last_login__isnull=True,
+            date_joined__lt=expiration_date,
+        )
+
 
 class DejacodeUserManager(BaseUserManager, DataspacedManager.from_queryset(DejacodeUserQuerySet)):
     def create_user(self, username, email, password, dataspace, **extra_fields):
@@ -1975,6 +2012,9 @@ class History(models.Model):
         (CHANGE, _("Change")),
         (DELETION, _("Deletion")),
     )
+
+    ACTIVATION_EMAIL_SENT = "Activation email sent."
+    SET_AS_INACTIVE = "Set as inactive."
 
     object_dataspace = models.ForeignKey(
         to="dje.Dataspace",
