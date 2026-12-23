@@ -109,6 +109,18 @@ registration, activation, and password reset.
 
     DEJACODE_SUPPORT_EMAIL=support@nexb.com
 
+.. _dejacode_settings_account_activation_days:
+
+ACCOUNT_ACTIVATION_DAYS
+^^^^^^^^^^^^^^^^^^^^^^^
+
+The number of days during which the activation link sent to a new User is valid.
+The default value is 10 days. A new value also applies to the links already sent.
+
+.. code-block:: python
+
+    ACCOUNT_ACTIVATION_DAYS=10
+
 ANONYMOUS_USERS_DATASPACE
 ^^^^^^^^^^^^^^^^^^^^^^^^^
 

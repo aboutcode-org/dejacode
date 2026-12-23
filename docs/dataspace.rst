@@ -86,9 +86,10 @@ When you define a User, take note of specific essential fields:
 Cleaning up never activated Users
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The activation link sent to a new User expires after 10 days. The username and email
-address of a self-registered User who missed that period remain in use, which prevents
-a new registration. Delete those Users with the ``cleanupusers`` management command::
+The activation link sent to a new User expires after the number of days defined by the
+:ref:`dejacode_settings_account_activation_days` setting. The username and email address
+of a self-registered User who missed that period remain in use, which prevents a new
+registration. Delete those Users with the ``cleanupusers`` management command::
 
     ./manage.py cleanupusers <dataspace_name>
 
