@@ -178,6 +178,21 @@ class DejaCodeUserRegistrationTestCase(TestCase):
         user.refresh_from_db()
         self.assertFalse(user.is_active)
 
+    def test_user_registration_activation_key_of_deleted_account_is_rejected(self):
+        self.client.post(reverse("django_registration_register"), self.registration_data)
+        activation_key = get_activation_key_from_email(mail.outbox[1].body)
+        user = get_user_model().objects.get(username=self.registration_data["username"])
+
+        # Same username, for an account created after the key was issued.
+        user.delete()
+        user.date_joined = timezone.now() + timedelta(seconds=2)
+        user.save()
+
+        activation_url = reverse("django_registration_activate")
+        self.client.post(activation_url, data={"activation_key": activation_key})
+        user.refresh_from_db()
+        self.assertFalse(user.is_active)
+
     def test_user_registration_get_activation_key_timestamp(self):
         before_timestamp = int(time.time())
         activation_key = signing.dumps(obj="username", salt=REGISTRATION_SALT)
@@ -237,6 +252,16 @@ class DejaCodeUserRegistrationTestCase(TestCase):
         # User should remain inactive
         user.refresh_from_db()
         self.assertFalse(user.is_active)
+
+    def test_user_registration_never_activated(self):
+        self.client.post(reverse("django_registration_register"), self.registration_data)
+        user_qs = get_user_model().objects
+        user = user_qs.get(username=self.registration_data["username"])
+        self.assertQuerySetEqual([], user_qs.never_activated())
+
+        expired_date = timezone.now() - timedelta(days=settings.ACCOUNT_ACTIVATION_DAYS + 1)
+        user_qs.filter(pk=user.pk).update(date_joined=expired_date)
+        self.assertQuerySetEqual([user], user_qs.never_activated())
 
     def test_user_registration_activate_unknown_user(self):
         # Generate a key for a user that doesn't exist

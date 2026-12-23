@@ -95,14 +95,16 @@ class DejaCodeActivationView(ActivationView):
             raise ActivationError(self.BAD_USERNAME_MESSAGE, code="bad_username")
 
     def activate(self, form):
-        """Activate the user unless the activation key was issued before the last login."""
+        """Activate the user unless the key was issued before the last login or the creation."""
         username = form.cleaned_data["activation_key"]
         user = self.get_user(username)
 
         # A key issued before the last login was already used, and the account may
         # have been disabled since: replaying it must not reactivate the account.
+        # A key issued before the creation belongs to a deleted account of the same username.
         key_timestamp = get_activation_key_timestamp(form.data["activation_key"])
-        if user.last_login and int(user.last_login.timestamp()) > key_timestamp:
+        valid_since = user.last_login or user.date_joined
+        if int(valid_since.timestamp()) > key_timestamp:
             raise ActivationError(self.ALREADY_ACTIVATED_MESSAGE, code="already_activated")
 
         user.is_active = True

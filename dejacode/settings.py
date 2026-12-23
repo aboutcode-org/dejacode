@@ -680,7 +680,7 @@ REST_FRAMEWORK = {
 # django-registration
 # The registration is only available on dejacode.com instances
 # Although, this setting and registration views are needed for the user creation.
-ACCOUNT_ACTIVATION_DAYS = 10
+ACCOUNT_ACTIVATION_DAYS = env.int("ACCOUNT_ACTIVATION_DAYS", default=10)
 
 # django-altcha
 ALTCHA_HMAC_KEY = env.str("DEJACODE_ALTCHA_HMAC_KEY", default="")

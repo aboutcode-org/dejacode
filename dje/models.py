@@ -12,6 +12,7 @@ import operator
 import uuid
 from collections import defaultdict
 from contextlib import suppress
+from datetime import timedelta
 from functools import reduce
 from itertools import groupby
 from operator import attrgetter
@@ -22,6 +23,7 @@ from django.contrib.admin.models import ADDITION
 from django.contrib.admin.models import CHANGE
 from django.contrib.admin.models import DELETION
 from django.contrib.admin.models import LogEntry
+from django.contrib.auth.hashers import UNUSABLE_PASSWORD_PREFIX
 from django.contrib.auth.models import AbstractUser
 from django.contrib.auth.models import BaseUserManager
 from django.contrib.auth.models import Group
@@ -1635,6 +1637,20 @@ class DejacodeUserQuerySet(DataspacedQuerySet):
     def admins(self):
         return self.filter(is_staff=True)
 
+    def never_activated(self, include_invited=False):
+        """Filter the self-registered users who did not activate before the link expired."""
+        expiration_date = timezone.now() - timedelta(days=settings.ACCOUNT_ACTIVATION_DAYS)
+        users = self.filter(
+            is_active=False,
+            last_login__isnull=True,
+            date_joined__lt=expiration_date,
+        )
+        if include_invited:
+            return users
+
+        # Users invited or set as inactive by an administrator do not have a password.
+        return users.exclude(password__startswith=UNUSABLE_PASSWORD_PREFIX)
+
 
 class DejacodeUserManager(BaseUserManager, DataspacedManager.from_queryset(DejacodeUserQuerySet)):
     def create_user(self, username, email, password, dataspace, **extra_fields):
@@ -1871,6 +1887,14 @@ class DejacodeUser(DataspaceForeignKeyValidationMixin, AbstractUser):
     def email_user(self, subject, message, from_email=None, **kwargs):
         """Wrap the method in a task."""
         send_mail_task.delay(subject, message, from_email, [self.email], **kwargs)
+
+    def set_inactive(self):
+        """Disable the account, a new activation email is required to enable it again."""
+        self.data_email_notification = False
+        self.workflow_email_notification = False
+        self.is_active = False
+        self.set_unusable_password()
+        self.save()
 
     def regenerate_api_key(self):
         """Regenerate the user API key."""

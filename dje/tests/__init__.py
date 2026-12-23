@@ -14,10 +14,12 @@ import string
 import sys
 import threading
 from contextlib import contextmanager
+from datetime import timedelta
 from importlib import reload
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import make_password
 from django.contrib.auth.models import Permission
 from django.core.files.uploadedfile import TemporaryUploadedFile
 from django.db import DEFAULT_DB_ALIAS
@@ -25,6 +27,7 @@ from django.db import connections
 from django.test.runner import DiscoverRunner
 from django.test.utils import CaptureQueriesContext
 from django.urls import clear_url_caches
+from django.utils import timezone
 
 from model_bakery import baker
 from urllib3.response import HTTPResponse
@@ -54,6 +57,19 @@ def create_superuser(
     username, dataspace, password="secret", email="user@email.com", **extra_fields
 ):
     return User.objects.create_superuser(username, email, password, dataspace, **extra_fields)
+
+
+def create_never_activated_user(username, dataspace, **extra_fields):
+    """Create a self-registered user with an expired activation link."""
+    user_fields = {
+        "username": username,
+        "email": f"{username}@email.com",
+        "password": make_password("secret"),
+        "is_active": False,
+        "date_joined": timezone.now() - timedelta(days=settings.ACCOUNT_ACTIVATION_DAYS + 1),
+        **extra_fields,
+    }
+    return create(User, dataspace, **user_fields)
 
 
 def add_perm(user, codename):

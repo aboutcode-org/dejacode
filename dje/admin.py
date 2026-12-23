@@ -34,12 +34,12 @@ from django.contrib.auth.views import LogoutView
 from django.contrib.auth.views import redirect_to_login
 from django.contrib.contenttypes.admin import GenericTabularInline
 from django.contrib.contenttypes.models import ContentType
-from django.contrib.messages.api import get_messages
 from django.core import checks
 from django.core.exceptions import FieldDoesNotExist
 from django.core.exceptions import FieldError
 from django.core.exceptions import PermissionDenied
 from django.db import models
+from django.db.models.functions import Cast
 from django.forms.formsets import DELETION_FIELD_NAME
 from django.http import HttpResponse
 from django.http.request import QueryDict
@@ -1616,7 +1616,6 @@ class DejacodeUserAdmin(
     add_form = DejacodeUserCreationForm
     change_list_template = "admin/change_list_extended.html"
     add_form_template = "admin/dje/dejacode_user/change_form.html"
-    delete_confirmation_template = "admin/dje/dejacode_user/delete_confirmation.html"
     change_form_template = add_form_template
     activity_log = True
     readonly_fields = ("last_login", "last_api_access", "date_joined")
@@ -1757,6 +1756,11 @@ class DejacodeUserAdmin(
                 self.admin_site.admin_view(require_POST(self.send_activation_email)),
                 name="{}_{}_send_activation_email".format(*info),
             ),
+            path(
+                "<path:object_id>/set_inactive/",
+                self.admin_site.admin_view(require_POST(self.set_inactive_view)),
+                name=f"{self.opts.app_label}_{self.opts.model_name}_set_inactive",
+            ),
         ]
 
         return urls + super().get_urls()
@@ -1766,66 +1770,35 @@ class DejacodeUserAdmin(
         self.message_user(request, self.activation_email_msg, messages.SUCCESS)
         return super().log_addition(request, object, change_message)
 
-    def changeform_view(self, request, object_id=None, form_url="", extra_context=None):
-        extra_context = extra_context or {}
-        extra_context["delete_button_label"] = _("Disable")
-        return super().changeform_view(request, object_id, form_url, extra_context)
+    def get_deleted_objects(self, objs, request):
+        """Refuse to delete the users who acted on other objects, to keep the audit trail."""
+        # The deletion entries, recorded after this check, would be deleted with the account.
+        if request.user in objs:
+            return [], {}, set(), ["Your own account"]
 
-    def response_delete(self, request, obj_display, obj_id):
-        """Use the "disabled" label in place of "deleted"."""
-        response = super().response_delete(request, obj_display, obj_id)
+        history_entries = History.objects.filter(user__in=objs).exclude(
+            content_type=ContentType.objects.get_for_model(self.model),
+            object_id=Cast("user_id", models.TextField()),
+        )
+        if history_count := history_entries.count():
+            message = f"History entries of changes made on other objects: {history_count}"
+            return [], {}, set(), [message]
 
-        updated_messages = []
-        # Iterate over messages and modify the one you want
-        for message in get_messages(request):
-            if "deleted" in message.message:
-                new_message = message.message.replace("deleted", "disabled")
-                updated_messages.append(new_message)
-            else:
-                updated_messages.append(message.message)
-
-        # Clear the existing messages and add updated ones
-        for msg in updated_messages:
-            messages.success(request, msg)
-
-        return response
-
-    def delete_model(self, request, obj):
-        """
-        Instead of deleting the User, makes it inactive.
-        Additionally, set the user's password to an unusable value.
-        """
-        obj.data_email_notification = False
-        obj.workflow_email_notification = False
-        obj.is_active = False
-        obj.set_unusable_password()
-        obj.save()
-        History.log_change(request.user, obj, "Set as inactive.")
+        return super().get_deleted_objects(objs, request)
 
     def get_actions(self, request):
-        """
-        Remove the bulk delete action as this kind of delete bypass the
-        ModelAdmin model_delete() methods where the is_active is set to None.
-        """
         actions = super().get_actions(request)
-        if "delete_selected" in actions:
-            del actions["delete_selected"]
         if "export_as_csv" in actions and not request.user.is_superuser:
             del actions["export_as_csv"]
         return actions
 
     @admin.display(description=_("Set selected users as inactive"))
     def set_inactive(self, request, queryset):
-        # Execute before the `update()` or the QuerySet will be empty
-        for obj in queryset:
-            History.log_change(request.user, obj, "Set as inactive.")
+        for user in queryset:
+            user.set_inactive()
+            History.log_change(request.user, user, "Set as inactive.")
 
-        count = queryset.update(
-            is_active=False,
-            data_email_notification=False,
-            workflow_email_notification=False,
-        )
-        self.message_user(request, f"{count} users set as inactive.", messages.SUCCESS)
+        self.message_user(request, f"{len(queryset)} user(s) set as inactive.", messages.SUCCESS)
 
     @admin.display(description=_("Export selected users as CSV"))
     def export_as_csv(self, request, queryset):
@@ -1865,6 +1838,14 @@ class DejacodeUserAdmin(
             writer.writerow(user_data)
 
         return response
+
+    def set_inactive_view(self, request, object_id):
+        if not self.has_change_permission(request):
+            raise PermissionDenied
+
+        user = get_object_or_404(self.get_queryset(request), pk=unquote(object_id))
+        self.set_inactive(request, [user])
+        return self.response_post_save_change(request, obj=user)
 
     def send_activation_email(self, request, object_id):
         """

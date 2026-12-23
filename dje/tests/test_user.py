@@ -6,6 +6,7 @@
 # See https://aboutcode.org for more information about AboutCode FOSS projects.
 #
 
+from datetime import timedelta
 from io import StringIO
 from unittest import mock
 
@@ -13,6 +14,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth import password_validation
 from django.contrib.auth.hashers import get_hasher
+from django.contrib.auth.hashers import make_password
 from django.contrib.auth.management.commands import changepassword
 from django.contrib.auth.models import Group
 from django.core import mail
@@ -30,10 +32,12 @@ from django_registration.backends.activation.views import REGISTRATION_SALT
 
 from dje.filters import DataspaceFilter
 from dje.models import Dataspace
+from dje.models import History
 from dje.registration import DejaCodeActivationView
 from dje.tests import add_perms
 from dje.tests import create
 from dje.tests import create_admin
+from dje.tests import create_never_activated_user
 from dje.tests import create_superuser
 from dje.tests import create_user
 from dje.tests import get_activation_key_from_email
@@ -210,25 +214,103 @@ class UsersTestCase(TestCase):
         )
         self.assertContains(response, expected)
 
-    def test_delete_user_from_admin_view(self):
-        self.assertTrue(self.other_user.is_active)
+    def test_user_admin_delete_view(self):
         self.client.login(username="nexb_user", password="secret")
-        url = reverse("admin:dje_dejacodeuser_delete", args=(self.other_user.pk,))
-        data = {"post": "yes"}
-        response = self.client.post(url, data)
+        self.other_user.regenerate_api_key()
+        self.other_user.send_internal_notification(verb="Updated")
+        History.log_change(self.other_user, self.other_user, "Changed own account.")
+
+        url = reverse("admin:dje_dejacodeuser_delete", args=[self.other_user.pk])
+        self.assertContains(
+            self.client.get(url), "Are you sure you want to delete the dejacode user"
+        )
+        response = self.client.post(url, {"post": "yes"})
+        self.assertRedirects(response, reverse("admin:dje_dejacodeuser_changelist"))
+        self.assertFalse(get_user_model().objects.filter(pk=self.other_user.pk).exists())
+
+    def test_user_admin_delete_selected_action(self):
+        self.client.login(username="nexb_user", password="secret")
+        url = reverse("admin:dje_dejacodeuser_changelist")
+        self.assertContains(self.client.get(url), '<option value="delete_selected">')
+
+        data = {
+            "post": "yes",
+            "_selected_action": [self.other_user.pk, self.different_user.pk],
+            "action": "delete_selected",
+        }
+        self.assertRedirects(self.client.post(url, data), url)
+        self.assertQuerySetEqual([self.nexb_user], get_user_model().objects.all())
+
+    def test_user_admin_delete_refused_for_user_with_history_on_other_objects(self):
+        self.client.login(username="nexb_user", password="secret")
+        owner = create("Owner", self.other_dataspace)
+        History.log_deletion(self.other_user, owner)
+        expected = "History entries of changes made on other objects: 1"
+
+        url = reverse("admin:dje_dejacodeuser_delete", args=[self.other_user.pk])
+        self.assertContains(self.client.post(url, {"post": "yes"}), expected)
+
+        data = {
+            "post": "yes",
+            "_selected_action": [self.other_user.pk, self.different_user.pk],
+            "action": "delete_selected",
+        }
+        response = self.client.post(reverse("admin:dje_dejacodeuser_changelist"), data)
+        self.assertContains(response, expected)
+
+        self.assertEqual(3, get_user_model().objects.count())
+        self.assertTrue(History.objects.filter(user=self.other_user).exists())
+
+    def test_user_admin_delete_refused_for_own_account(self):
+        self.client.login(username="nexb_user", password="secret")
+        url = reverse("admin:dje_dejacodeuser_delete", args=[self.nexb_user.pk])
+        self.assertContains(self.client.post(url, {"post": "yes"}), "Your own account")
+
+        data = {
+            "post": "yes",
+            "_selected_action": [self.nexb_user.pk, self.other_user.pk],
+            "action": "delete_selected",
+        }
+        response = self.client.post(reverse("admin:dje_dejacodeuser_changelist"), data)
+        self.assertContains(response, "Your own account")
+        self.assertEqual(3, get_user_model().objects.count())
+
+    def test_user_admin_delete_scoped_to_dataspace(self):
+        self.client.login(username="other_user", password="secret")
+        url = reverse("admin:dje_dejacodeuser_delete", args=[self.different_user.pk])
+        self.client.post(url, {"post": "yes"})
+        data = {
+            "post": "yes",
+            "_selected_action": [self.different_user.pk],
+            "action": "delete_selected",
+        }
+        self.client.post(reverse("admin:dje_dejacodeuser_changelist"), data)
+        self.assertTrue(get_user_model().objects.filter(pk=self.different_user.pk).exists())
+
+    def test_user_admin_set_inactive_view(self):
+        # A user who created objects cannot be deleted but can be set as inactive.
+        create("Owner", self.other_dataspace, created_by=self.other_user)
+        self.client.login(username="nexb_user", password="secret")
+        url = reverse("admin:dje_dejacodeuser_set_inactive", args=[self.other_user.pk])
+        change_url = reverse("admin:dje_dejacodeuser_change", args=[self.other_user.pk])
+        self.assertContains(self.client.get(change_url), f'action="{url}"')
+        self.assertEqual(405, self.client.get(url).status_code)
+
+        response = self.client.post(url)
         self.assertRedirects(response, reverse("admin:dje_dejacodeuser_changelist"))
         self.other_user.refresh_from_db()
         self.assertFalse(self.other_user.is_active)
         self.assertFalse(self.other_user.has_usable_password())
+        history_entry = History.objects.get_for_object(self.other_user).get()
+        self.assertEqual("Set as inactive.", history_entry.change_message)
+        self.assertNotContains(self.client.get(change_url), f'action="{url}"')
 
-    def test_delete_user_from_action_is_not_available(self):
-        # The bulk delete from action has been disabled for the User ModelAdmin
-        # as the delete() is on the QuerySet and we cannot override it.
-        self.client.login(username="nexb_user", password="secret")
-        url = reverse("admin:dje_dejacodeuser_changelist")
-        response = self.client.get(url)
-        # Making sure the action is not available
-        self.assertNotContains(response, '<option value="delete_selected">')
+    def test_user_admin_set_inactive_view_scoped_to_dataspace(self):
+        self.client.login(username="other_user", password="secret")
+        url = reverse("admin:dje_dejacodeuser_set_inactive", args=[self.different_user.pk])
+        self.assertEqual(404, self.client.post(url).status_code)
+        self.different_user.refresh_from_db()
+        self.assertTrue(self.different_user.is_active)
 
     def test_user_set_inactive_action(self):
         # both *_email_notification will be set to False during the action
@@ -263,6 +345,8 @@ class UsersTestCase(TestCase):
         self.assertFalse(self.other_user.data_email_notification)
         self.assertFalse(self.nexb_user.workflow_email_notification)
         self.assertFalse(self.other_user.workflow_email_notification)
+        self.assertFalse(self.nexb_user.has_usable_password())
+        self.assertFalse(self.other_user.has_usable_password())
 
     def test_user_export_csv_action(self):
         self.nexb_user.is_superuser = False
@@ -428,7 +512,7 @@ class UsersTestCase(TestCase):
         response = self.client.get(url)
         expected = (
             f'<a href="/admin/dje/dejacodeuser/{self.other_user.pk}/delete/" '
-            f'class="grp-button grp-delete-link">Disable</a>'
+            f'class="grp-button grp-delete-link">Delete</a>'
         )
         self.assertContains(response, expected, html=True)
 
@@ -486,6 +570,7 @@ class UsersTestCase(TestCase):
         send_activation_email_url = reverse(
             "admin:dje_dejacodeuser_send_activation_email", args=[regular_user.pk]
         )
+        set_inactive_url = reverse("admin:dje_dejacodeuser_set_inactive", args=[regular_user.pk])
 
         for url in [changelist_url, change_url, delete_url]:
             response = self.client.get(url)
@@ -504,6 +589,9 @@ class UsersTestCase(TestCase):
             "action": "set_inactive",
         }
         response = self.client.post(changelist_url, data)
+        self.assertEqual(403, response.status_code)
+
+        response = self.client.post(set_inactive_url)
         self.assertEqual(403, response.status_code)
 
         response = self.client.post(send_activation_email_url)
@@ -791,6 +879,41 @@ class DejaCodeUserModelTestCase(TestCase):
         self.assertNotIn(active, admins_actives_qs)
         self.assertIn(superuser, admins_actives_qs)
         self.assertNotIn(inactive, admins_actives_qs)
+
+    def test_user_model_queryset_never_activated(self):
+        registered = create_never_activated_user("registered", self.dataspace)
+        invited = create_never_activated_user(
+            "invited", self.dataspace, password=make_password(None)
+        )
+        user_qs = get_user_model().objects
+
+        self.assertQuerySetEqual([registered], user_qs.never_activated())
+        self.assertQuerySetEqual(
+            [invited, registered], user_qs.never_activated(include_invited=True)
+        )
+
+    def test_user_model_queryset_never_activated_excluded_users(self):
+        now = timezone.now()
+        activation_period = timedelta(days=settings.ACCOUNT_ACTIVATION_DAYS)
+        valid_link_date = now - activation_period + timedelta(minutes=1)
+        create_never_activated_user("activated", self.dataspace, is_active=True)
+        create_never_activated_user("logged_in", self.dataspace, last_login=now)
+        create_never_activated_user("valid_link", self.dataspace, date_joined=valid_link_date)
+
+        user_qs = get_user_model().objects
+        self.assertQuerySetEqual([], user_qs.never_activated(include_invited=True))
+
+    def test_user_model_queryset_never_activated_after_new_activation_email(self):
+        admin = create_superuser("admin", self.dataspace)
+        registered = create_never_activated_user("registered", self.dataspace)
+        user_qs = get_user_model().objects
+        self.assertQuerySetEqual([registered], user_qs.never_activated())
+
+        self.client.login(username=admin.username, password="secret")
+        self.client.post(
+            reverse("admin:dje_dejacodeuser_send_activation_email", args=[registered.pk])
+        )
+        self.assertQuerySetEqual([], user_qs.never_activated())
 
     def test_user_model_create_api_token(self):
         user = create_user("active", self.dataspace)

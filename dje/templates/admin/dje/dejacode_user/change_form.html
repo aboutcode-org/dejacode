@@ -9,6 +9,12 @@
             <form id="send-activation-email-form" method="post" action="{% url opts|admin_urlname:'send_activation_email' object_id %}" hidden>{% csrf_token %}</form>
             <a href="javascript://" onclick="document.getElementById('send-activation-email-form').submit();" class="grp-state-focus">{% trans 'Re-send activation email' %}</a>
         </li>
+        {% if original.is_active %}
+            <li>
+                <form id="set-inactive-form" method="post" action="{% url opts|admin_urlname:'set_inactive' object_id %}" hidden>{% csrf_token %}</form>
+                <a href="#" id="set-inactive-link" class="grp-state-focus">{% trans 'Set as inactive' %}</a>
+            </li>
+        {% endif %}
     {% endif %}
 {% endblock %}
 
@@ -29,5 +35,14 @@
                 });
             });
         })(grp.jQuery);
+
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('set-inactive-link')?.addEventListener('click', (event) => {
+                event.preventDefault();
+                if (window.confirm('Are you sure you want to set this user as inactive?')) {
+                    document.getElementById('set-inactive-form').submit();
+                }
+            });
+        });
     </script>
 {% endblock %}
