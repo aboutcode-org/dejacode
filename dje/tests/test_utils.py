@@ -8,6 +8,7 @@
 
 import zipfile
 import zoneinfo
+from decimal import Decimal
 from unittest import mock
 
 from django.apps import apps
@@ -23,6 +24,8 @@ from django.urls import resolve
 from django.utils import timezone
 from django.utils.html import mark_safe
 
+from openpyxl import Workbook
+
 from dejacode_toolkit.download import DEFAULT_TIMEOUT
 from dejacode_toolkit.utils import md5
 from dejacode_toolkit.utils import sha1
@@ -30,9 +33,11 @@ from dje.copier import copy_object
 from dje.models import Dataspace
 from dje.tests import local_http_server
 from dje.tests import make_raw_response
+from dje.utils import append_xlsx_row
 from dje.utils import class_wrap
 from dje.utils import clone_related_objects
 from dje.utils import database_re_escape
+from dje.utils import escape_csv_formula
 from dje.utils import escape_xlsx_control_characters
 from dje.utils import extract_name_version
 from dje.utils import get_cpe_vuln_link
@@ -734,6 +739,24 @@ class DJEUtilsTestCase(TestCase):
             '<div class="width200"><b></div>', class_wrap(mark_safe("<b>"), "width200")
         )
 
+    def test_utils_escape_csv_formula(self):
+        inputs = [
+            # (value, expected)
+            ("=1+1", "'=1+1"),
+            ("+1+1", "'+1+1"),
+            ("-1+1", "'-1+1"),
+            ("@SUM(1)", "'@SUM(1)"),
+            ("\t=1+1", "'\t=1+1"),
+            ("\r=1+1", "'\r=1+1"),
+            ("", ""),
+            ("a=1", "a=1"),
+            (-1, -1),
+            (Decimal("-9.5"), Decimal("-9.5")),
+            (None, None),
+        ]
+        for value, expected in inputs:
+            self.assertEqual(expected, escape_csv_formula(value))
+
     def test_utils_escape_xlsx_control_characters(self):
         inputs = [
             # (value, expected)
@@ -749,3 +772,23 @@ class DJEUtilsTestCase(TestCase):
         ]
         for value, expected in inputs:
             self.assertEqual(expected, escape_xlsx_control_characters(value))
+
+    def test_utils_append_xlsx_row(self):
+        inputs = [
+            # (value, expected_value, expected_data_type)
+            ("=1+1", "=1+1", "s"),
+            ("#NULL!", "#NULL!", "s"),
+            ("page\x0cbreak\ufffe", "page_x000C_break_xFFFE_", "s"),
+            ("line1\r\nline2", "line1\nline2", "s"),
+            ("", "", "s"),
+            (3, 3, "n"),
+            (Decimal("9.5"), Decimal("9.5"), "n"),
+            (None, None, "n"),
+        ]
+        worksheet = Workbook().active
+        append_xlsx_row(worksheet, ["header"])
+        append_xlsx_row(worksheet, [value for value, *_ in inputs])
+
+        self.assertEqual(2, worksheet.max_row)
+        cells = [(cell.value, cell.data_type) for cell in worksheet[2]]
+        self.assertEqual([tuple(expected) for _, *expected in inputs], cells)

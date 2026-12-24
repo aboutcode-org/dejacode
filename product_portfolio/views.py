@@ -83,7 +83,9 @@ from dje.filters import HasCountFilter
 from dje.models import DejacodeUser
 from dje.models import History
 from dje.templatetags.dje_tags import urlize_target_blank
+from dje.utils import append_xlsx_row
 from dje.utils import chunked
+from dje.utils import escape_csv_formula
 from dje.utils import get_help_text
 from dje.utils import get_object_compare_diff
 from dje.utils import get_safe_referer
@@ -1883,7 +1885,7 @@ class ProductTreeComparisonView(
             )
 
         for row in compare_data:
-            ws.append(row)
+            append_xlsx_row(ws, row)
 
         # Styling
         style_xlsx_worksheet(ws)
@@ -3255,7 +3257,8 @@ class ExportComplianceMixin:
         return self.get_queryset()
 
     def get_export_rows(self):
-        return self.get_export_queryset().values_list(*self.get_export_fields())
+        rows = self.get_export_queryset().values_list(*self.get_export_fields())
+        return [[self.normalize_cell_value(value) for value in row] for row in rows]
 
     def build_export_filename(self, extension):
         instance = getattr(self, "object", None)
@@ -3298,7 +3301,7 @@ class ExportComplianceMixin:
         writer = csv.writer(response)
         writer.writerow(self.get_export_headers())
         writer.writerows(
-            [self.normalize_cell_value(value) for value in row] for row in self.get_export_rows()
+            [escape_csv_formula(value) for value in row] for row in self.get_export_rows()
         )
         return response
 
@@ -3308,10 +3311,10 @@ class ExportComplianceMixin:
         worksheet.title = self.export_filename.replace("_", " ").title()
 
         headers = self.get_export_headers()
-        worksheet.append(headers)
+        append_xlsx_row(worksheet, headers)
 
         for row in self.get_export_rows():
-            worksheet.append([self.normalize_cell_value(value) for value in row])
+            append_xlsx_row(worksheet, row)
 
         style_xlsx_worksheet(worksheet, headers)
 
@@ -3333,12 +3336,9 @@ class ExportComplianceMixin:
 
     def export_ods(self):
         title = self.export_filename.replace("_", " ").title()
-        rows = [
-            [self.normalize_cell_value(value) for value in row] for row in self.get_export_rows()
-        ]
 
         response = HttpResponse(
-            ods.get_spreadsheet(title, [self.get_export_headers(), *rows]),
+            ods.get_spreadsheet(title, [self.get_export_headers(), *self.get_export_rows()]),
             content_type=ods.MIMETYPE,
         )
         response["Content-Disposition"] = self.get_content_disposition("ods")

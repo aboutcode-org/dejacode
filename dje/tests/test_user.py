@@ -6,6 +6,7 @@
 # See https://aboutcode.org for more information about AboutCode FOSS projects.
 #
 
+import csv
 from datetime import timedelta
 from io import StringIO
 from unittest import mock
@@ -374,6 +375,19 @@ class UsersTestCase(TestCase):
         self.assertEqual(
             'attachment; filename="dejacode_user_export.csv"', response["content-disposition"]
         )
+
+    def test_user_export_csv_action_formula(self):
+        self.other_user.first_name = "=1+1"
+        self.other_user.save()
+        self.client.login(username="nexb_user", password="secret")
+
+        data = {
+            "_selected_action": [self.other_user.pk],
+            "action": "export_as_csv",
+        }
+        response = self.client.post(reverse("admin:dje_dejacodeuser_changelist"), data)
+        row = next(csv.DictReader(StringIO(response.content.decode())))
+        self.assertEqual("'=1+1", row["first_name"])
 
     def test_anonymous_user_bypass_login_page(self):
         with override_settings(ANONYMOUS_USERS_DATASPACE=None):

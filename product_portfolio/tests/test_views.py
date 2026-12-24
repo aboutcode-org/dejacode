@@ -6,6 +6,7 @@
 # See https://aboutcode.org for more information about AboutCode FOSS projects.
 #
 
+import csv
 import io
 import json
 from unittest import mock
@@ -25,6 +26,7 @@ from django.utils.encoding import force_str
 from guardian.shortcuts import assign_perm
 from guardian.shortcuts import get_user_perms
 from guardian.shortcuts import remove_perm
+from openpyxl import load_workbook
 
 from component_catalog.models import Component
 from component_catalog.models import ComponentAssignedPackage
@@ -1817,6 +1819,24 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         self.assertEqual(expected_type, response.headers.get("Content-Type"))
         expected_disposition = "attachment; filename=product_comparison.xlsx"
         self.assertEqual(expected_disposition, response.headers.get("Content-Disposition"))
+
+    def test_product_portfolio_product_tree_comparison_view_xlsx_formula_as_text(self):
+        self.client.login(username="nexb_user", password="secret")
+        package = make_package(self.dataspace, filename="=1+1")
+        make_product_package(self.product1, package=package)
+        self.product1.update(name="=1+1", version="")
+
+        url = resolve_url(
+            "product_portfolio:product_tree_comparison",
+            left_uuid=self.product1.uuid,
+            right_uuid=self.product2.uuid,
+        )
+        response = self.client.get(url, data={"download_xlsx": True})
+        worksheet = load_workbook(io.BytesIO(response.content)).active
+        self.assertEqual("=1+1", worksheet["B1"].value)
+        self.assertEqual("s", worksheet["B1"].data_type)
+        self.assertTrue(worksheet["B2"].value.startswith("=1+1\n"))
+        self.assertEqual("s", worksheet["B2"].data_type)
 
     def test_product_portfolio_product_tree_comparison_view_package_identifier(self):
         self.client.login(username="nexb_user", password="secret")
@@ -4405,6 +4425,19 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         self.assertIn("compliance_dashboard_", response["Content-Disposition"])
         self.assertIn(".xlsx", response["Content-Disposition"])
 
+    def test_product_portfolio_compliance_dashboard_view_export_xlsx_formula_as_text(self):
+        self.client.login(username=self.super_user.username, password="secret")
+        url = reverse("product_portfolio:compliance_dashboard")
+        make_product(self.dataspace, inventory=[make_package(self.dataspace)], name="=1+1")
+
+        response = self.client.get(url + "?export=xlsx")
+        worksheet = load_workbook(io.BytesIO(response.content)).active
+        product_row = next(row for row in worksheet.iter_rows() if row[0].value == "=1+1")
+        name, _, package_count, *_ = product_row
+        self.assertEqual("s", name.data_type)
+        self.assertEqual(1, package_count.value)
+        self.assertEqual("n", package_count.data_type)
+
     def test_product_portfolio_compliance_dashboard_view_export_json(self):
         self.client.login(username=self.super_user.username, password="secret")
         url = reverse("product_portfolio:compliance_dashboard")
@@ -4664,6 +4697,28 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         self.assertIn('"CVE-2024-42005, GHSA-pv4p-cwwg-4rph, PYSEC-2024-70"', content)
         self.assertNotIn("['CVE-2024-42005'", content)
 
+    def test_product_portfolio_product_security_compliance_export_view_csv_formula(self):
+        self.client.login(username=self.super_user.username, password="secret")
+        url = self.product1.get_export_security_compliance_url()
+
+        summary = '=HYPERLINK("http://domain.com","Details")'
+        package = make_package(self.dataspace)
+        make_vulnerability(
+            self.dataspace, affecting=package, aliases=["=1+1"], summary=summary, risk_score=9.0
+        )
+        make_product_package(self.product1, package=package)
+
+        response = self.client.get(url + "?export=csv")
+        rows = list(csv.DictReader(io.StringIO(response.content.decode())))
+        self.assertEqual(1, len(rows))
+        self.assertEqual("'=1+1", rows[0]["Aliases"])
+        self.assertEqual(f"'{summary}", rows[0]["Summary"])
+        self.assertEqual("9.0", rows[0]["Risk score"])
+
+        # The exact value is available in the JSON export
+        response = self.client.get(url + "?export=json")
+        self.assertEqual(summary, response.json()[0]["summary"])
+
     def test_product_portfolio_product_security_compliance_export_view_json(self):
         self.client.login(username=self.super_user.username, password="secret")
         url = self.product1.get_export_security_compliance_url()
@@ -4708,6 +4763,22 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         self.assertEqual(expected_type, response["Content-Type"])
         self.assertIn("security_compliance_", response["Content-Disposition"])
         self.assertIn(".xlsx", response["Content-Disposition"])
+
+    def test_product_portfolio_product_security_compliance_export_view_xlsx_strings_as_text(self):
+        self.client.login(username=self.super_user.username, password="secret")
+        url = self.product1.get_export_security_compliance_url()
+
+        package = make_package(self.dataspace)
+        make_vulnerability(
+            self.dataspace, affecting=package, aliases=["=1+1"], summary="page\x0cbreak"
+        )
+        make_product_package(self.product1, package=package)
+
+        response = self.client.get(url + "?export=xlsx")
+        worksheet = load_workbook(io.BytesIO(response.content)).active
+        self.assertEqual("=1+1", worksheet["B2"].value)
+        self.assertEqual("s", worksheet["B2"].data_type)
+        self.assertEqual("page_x000C_break", worksheet["C2"].value)
 
     def test_product_portfolio_product_security_compliance_export_view_ods(self):
         self.client.login(username=self.super_user.username, password="secret")

@@ -189,6 +189,18 @@ class ReportDetailsViewTestCase(MaxQueryMixin, TestCase):
         )
         self.assertEqual(["s", "s", "s"], [cell.data_type for cell in license_row])
 
+    def test_report_details_view_xls_format_headers_as_text(self):
+        self.report.column_template.fields.filter(field_name="name").update(display_name="=1+1")
+        self.client.login(username="test", password="t3st")
+        url = self.report.get_absolute_url()
+
+        response = self.client.get(url + "?format=xls")
+        self.assertContains(response, '<th class="text">=1+1</th>', html=True)
+        self.assertNotContains(response, "<th>")
+
+        response = self.client.get(url + "?format=html")
+        self.assertContains(response, "<th>=1+1</th>", html=True)
+
     def test_using_m2m_with_no_records_in_a_column_template(self):
         component = Component.objects.create(name="c1", owner=self.owner, dataspace=self.dataspace)
         self.assertEqual(0, component.children.count())
