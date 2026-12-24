@@ -83,6 +83,7 @@ from dje.filters import HasCountFilter
 from dje.models import DejacodeUser
 from dje.models import History
 from dje.templatetags.dje_tags import urlize_target_blank
+from dje.utils import append_xlsx_row
 from dje.utils import chunked
 from dje.utils import get_help_text
 from dje.utils import get_object_compare_diff
@@ -1883,7 +1884,7 @@ class ProductTreeComparisonView(
             )
 
         for row in compare_data:
-            ws.append(row)
+            append_xlsx_row(ws, row)
 
         # Styling
         style_xlsx_worksheet(ws)
@@ -3308,10 +3309,10 @@ class ExportComplianceMixin:
         worksheet.title = self.export_filename.replace("_", " ").title()
 
         headers = self.get_export_headers()
-        worksheet.append(headers)
+        append_xlsx_row(worksheet, headers)
 
         for row in self.get_export_rows():
-            worksheet.append([self.normalize_cell_value(value) for value in row])
+            append_xlsx_row(worksheet, [self.normalize_cell_value(value) for value in row])
 
         style_xlsx_worksheet(worksheet, headers)
 

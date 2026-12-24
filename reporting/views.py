@@ -28,7 +28,7 @@ import saneyaml
 from openpyxl import Workbook
 
 from dejacode_toolkit import ods
-from dje.utils import escape_xlsx_control_characters
+from dje.utils import append_xlsx_row
 from dje.utils import get_preserved_filters
 from dje.views import AdminLinksDropDownMixin
 from dje.views import BootstrapCSSMixin
@@ -252,11 +252,8 @@ class ReportDetailsView(
         workbook = Workbook()
         worksheet = workbook.active
 
-        for row_index, row in enumerate(report_data, start=1):
-            for cell_index, cell in enumerate(row, start=1):
-                cell_value = escape_xlsx_control_characters(normalize_newlines(cell))
-                # Store as text: a value such as "=1+1" must never be evaluated as a formula
-                worksheet.cell(row_index, cell_index, cell_value).data_type = "s"
+        for row in report_data:
+            append_xlsx_row(worksheet, row)
 
         workbook.save(file_output)
 

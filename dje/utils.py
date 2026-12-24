@@ -33,8 +33,10 @@ from django.utils.html import format_html
 from django.utils.html import mark_safe
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.http import urlencode
+from django.utils.text import normalize_newlines
 
 import requests
+from openpyxl.cell import WriteOnlyCell
 from openpyxl.styles import Alignment
 from openpyxl.styles import Border
 from openpyxl.styles import Font
@@ -855,3 +857,17 @@ def escape_xlsx_control_characters(value):
     """
     value = XLSX_ESCAPE_SEQUENCE_REGEX.sub(r"_x005F\1", value)
     return XLSX_CONTROL_CHARACTER_REGEX.sub(format_xlsx_control_character, value)
+
+
+def append_xlsx_row(worksheet, values):
+    """Append `values` as a new row of `worksheet`, with strings always stored as text."""
+    row = []
+    for value in values:
+        if isinstance(value, str):
+            text = escape_xlsx_control_characters(normalize_newlines(value))
+            value = WriteOnlyCell(worksheet, text)
+            # A string such as "=1+1" must never be evaluated as a formula
+            value.data_type = "s"
+        row.append(value)
+
+    worksheet.append(row)
