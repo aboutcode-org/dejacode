@@ -743,6 +743,7 @@ class DJEUtilsTestCase(TestCase):
             ("null\x00character", "null_x0000_character"),
             ("page\x0cbreak", "page_x000C_break"),
             ("unit\x1fseparator", "unit_x001F_separator"),
+            ("non\ufffecharacter\uffff", "non_xFFFE_character_xFFFF_"),
             ("literal _x0041_ sequence", "literal _x005F_x0041_ sequence"),
             ("=1+1", "=1+1"),
         ]
