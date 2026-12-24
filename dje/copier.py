@@ -66,6 +66,7 @@ ALWAYS_EXCLUDE = [
     "project_uuid",
     "default_assignee",
     "affected_by_vulnerabilities",
+    "from_vulnerablecode",
     "risk_score",
     "next_non_vulnerable_version",
     "latest_non_vulnerable_version",

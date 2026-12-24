@@ -2823,6 +2823,14 @@ class PackageAffectedByVulnerability(AffectedByVulnerabilityRelationship):
         to="component_catalog.Package",
         on_delete=models.CASCADE,
     )
+    from_vulnerablecode = models.BooleanField(
+        default=False,
+        help_text=_(
+            "Set when VulnerableCode reported this vulnerability for the package. "
+            "Such a link is removed when VulnerableCode no longer reports it, while "
+            "the vulnerabilities imported from an SBOM or a ScanCode.io project are kept."
+        ),
+    )
 
     class Meta:
         unique_together = (("package", "vulnerability"), ("dataspace", "uuid"))
