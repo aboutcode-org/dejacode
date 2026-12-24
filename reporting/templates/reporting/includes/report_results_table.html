@@ -2,7 +2,7 @@
   <thead>
     <tr>
       {% for header in headers %}
-        <th>{{ header }}</th>
+        <th{% if format == 'xls' %} class="text"{% endif %}>{{ header }}</th>
       {% endfor %}
     </tr>
   </thead>
