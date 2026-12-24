@@ -6,6 +6,7 @@
 # See https://aboutcode.org for more information about AboutCode FOSS projects.
 #
 
+import csv
 import io
 import json
 from unittest import mock
@@ -4721,6 +4722,28 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         # Aliases must be flattened to a comma-joined string, not a Python list repr.
         self.assertIn('"CVE-2024-42005, GHSA-pv4p-cwwg-4rph, PYSEC-2024-70"', content)
         self.assertNotIn("['CVE-2024-42005'", content)
+
+    def test_product_portfolio_product_security_compliance_export_view_csv_formula(self):
+        self.client.login(username=self.super_user.username, password="secret")
+        url = self.product1.get_export_security_compliance_url()
+
+        summary = '=HYPERLINK("http://domain.com","Details")'
+        package = make_package(self.dataspace)
+        make_vulnerability(
+            self.dataspace, affecting=package, aliases=["=1+1"], summary=summary, risk_score=9.0
+        )
+        make_product_package(self.product1, package=package)
+
+        response = self.client.get(url + "?export=csv")
+        rows = list(csv.DictReader(io.StringIO(response.content.decode())))
+        self.assertEqual(1, len(rows))
+        self.assertEqual("'=1+1", rows[0]["Aliases"])
+        self.assertEqual(f"'{summary}", rows[0]["Summary"])
+        self.assertEqual("9.0", rows[0]["Risk score"])
+
+        # The exact value is available in the JSON export
+        response = self.client.get(url + "?export=json")
+        self.assertEqual(summary, response.json()[0]["summary"])
 
     def test_product_portfolio_product_security_compliance_export_view_json(self):
         self.client.login(username=self.super_user.username, password="secret")

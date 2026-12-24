@@ -87,6 +87,7 @@ from dje.search import advanced_search
 from dje.utils import CHANGELIST_LINK_TEMPLATE
 from dje.utils import class_wrap
 from dje.utils import construct_changes_details_message
+from dje.utils import escape_csv_formula
 from dje.utils import get_previous_next
 from dje.utils import group_by
 from dje.utils import has_permission
@@ -1834,7 +1835,7 @@ class DejacodeUserAdmin(
                     value = ", ".join(user.get_group_names())
                 else:
                     value = getattr(user, field, "")
-                user_data[field] = str(value)
+                user_data[field] = escape_csv_formula(str(value))
             writer.writerow(user_data)
 
         return response

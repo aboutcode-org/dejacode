@@ -85,6 +85,7 @@ from dje.models import History
 from dje.templatetags.dje_tags import urlize_target_blank
 from dje.utils import append_xlsx_row
 from dje.utils import chunked
+from dje.utils import escape_csv_formula
 from dje.utils import get_help_text
 from dje.utils import get_object_compare_diff
 from dje.utils import get_safe_referer
@@ -3299,7 +3300,8 @@ class ExportComplianceMixin:
         writer = csv.writer(response)
         writer.writerow(self.get_export_headers())
         writer.writerows(
-            [self.normalize_cell_value(value) for value in row] for row in self.get_export_rows()
+            [escape_csv_formula(self.normalize_cell_value(value)) for value in row]
+            for row in self.get_export_rows()
         )
         return response
 

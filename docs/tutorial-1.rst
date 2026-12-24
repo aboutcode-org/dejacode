@@ -171,6 +171,8 @@ The **License compliance** panel displays the **Packages** and the **Policy**
 for each **License** of your Product.
 Export it from the download icon of the panel, for example as
 :guilabel:`Comma-separated Values (.csv)`.
+In this format, a text value that a spreadsheet could read as a formula, such as ``=1+1``,
+starts with an added single quote. The JSON and YAML formats keep the exact value.
 
 Assign Everything Else to your Product
 --------------------------------------

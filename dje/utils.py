@@ -842,6 +842,16 @@ def style_xlsx_worksheet(worksheet, headers=None, auto_width=True):
             worksheet.column_dimensions[column_letter].width = max(len(str(header)) + 4, 12)
 
 
+CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def escape_csv_formula(value):
+    """Return `value` prefixed with a quote when a spreadsheet could evaluate it as a formula."""
+    if isinstance(value, str) and value.startswith(CSV_FORMULA_PREFIXES):
+        return f"'{value}"
+    return value
+
+
 XLSX_ESCAPE_SEQUENCE_REGEX = re.compile(r"(_x[0-9a-fA-F]{4}_)")
 XLSX_CONTROL_CHARACTER_REGEX = re.compile(r"[\x00-\x08\x0b-\x1f\ufffe\uffff]")
 

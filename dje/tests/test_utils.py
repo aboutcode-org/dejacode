@@ -37,6 +37,7 @@ from dje.utils import append_xlsx_row
 from dje.utils import class_wrap
 from dje.utils import clone_related_objects
 from dje.utils import database_re_escape
+from dje.utils import escape_csv_formula
 from dje.utils import escape_xlsx_control_characters
 from dje.utils import extract_name_version
 from dje.utils import get_cpe_vuln_link
@@ -737,6 +738,24 @@ class DJEUtilsTestCase(TestCase):
         self.assertEqual(
             '<div class="width200"><b></div>', class_wrap(mark_safe("<b>"), "width200")
         )
+
+    def test_utils_escape_csv_formula(self):
+        inputs = [
+            # (value, expected)
+            ("=1+1", "'=1+1"),
+            ("+1+1", "'+1+1"),
+            ("-1+1", "'-1+1"),
+            ("@SUM(1)", "'@SUM(1)"),
+            ("\t=1+1", "'\t=1+1"),
+            ("\r=1+1", "'\r=1+1"),
+            ("", ""),
+            ("a=1", "a=1"),
+            (-1, -1),
+            (Decimal("-9.5"), Decimal("-9.5")),
+            (None, None),
+        ]
+        for value, expected in inputs:
+            self.assertEqual(expected, escape_csv_formula(value))
 
     def test_utils_escape_xlsx_control_characters(self):
         inputs = [
