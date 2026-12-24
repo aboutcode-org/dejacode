@@ -32,6 +32,7 @@ from component_catalog.models import ComponentKeyword
 from component_catalog.models import Package
 from component_catalog.tests import make_package
 from dejacode_toolkit import scancodeio
+from dejacode_toolkit.tests import load_ods_rows
 from dje.models import Dataspace
 from dje.models import DataspaceConfiguration
 from dje.models import History
@@ -4712,7 +4713,7 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         self.client.login(username=self.super_user.username, password="secret")
         url = self.product1.get_export_security_compliance_url()
 
-        make_vulnerability(
+        vulnerability = make_vulnerability(
             self.dataspace,
             affecting=self.package1,
             aliases=["CVE-2024-42005", "GHSA-pv4p-cwwg-4rph", "PYSEC-2024-70"],
@@ -4725,6 +4726,11 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         self.assertEqual(expected_type, response["Content-Type"])
         self.assertIn("security_compliance_", response["Content-Disposition"])
         self.assertIn(".ods", response["Content-Disposition"])
+
+        rows = load_ods_rows(response.content)
+        self.assertEqual(["Vulnerability ID", "Aliases"], rows[0][:2])
+        expected_aliases = "CVE-2024-42005, GHSA-pv4p-cwwg-4rph, PYSEC-2024-70"
+        self.assertIn([vulnerability.advisory_id, expected_aliases], [row[:2] for row in rows])
 
     def test_product_portfolio_product_security_compliance_export_view_yaml(self):
         self.client.login(username=self.super_user.username, password="secret")

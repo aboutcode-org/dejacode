@@ -36,7 +36,6 @@ dependencies = [
     # Django
     "django==6.1.4",
     "asgiref==3.13.0",
-    "typing-extensions==4.16.0",
     "sqlparse==0.6.1",
     # Django apps
     "django-crispy-forms==2.7",
@@ -115,9 +114,6 @@ dependencies = [
     "cyclonedx-python-lib==11.14.0",
     "sortedcontainers==2.4.0",
     "py-serializable==2.2.0",
-    # OpenDocument Format
-    "odfdo==3.27.4",
-    "lxml==6.2.1",
 ]
 
 [project.optional-dependencies]

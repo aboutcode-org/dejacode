@@ -7,7 +7,6 @@
 #
 
 import csv
-import io
 import json
 from collections import OrderedDict
 from collections import defaultdict
@@ -59,7 +58,6 @@ from django.views.generic import FormView
 from django.views.generic import TemplateView
 from django.views.generic.detail import BaseDetailView
 
-import odfdo
 import saneyaml
 from crispy_forms.utils import render_crispy_form
 from django_filters.conf import settings as django_filters_settings
@@ -72,6 +70,7 @@ from component_catalog.license_expression_dje import parse_expression
 from component_catalog.models import Component
 from component_catalog.models import Package
 from component_catalog.models import Subcomponent
+from dejacode_toolkit import ods
 from dejacode_toolkit.purldb import PurlDB
 from dejacode_toolkit.scancodeio import ScanCodeIO
 from dejacode_toolkit.scancodeio import get_scan_results_as_file_url
@@ -3334,26 +3333,13 @@ class ExportComplianceMixin:
 
     def export_ods(self):
         title = self.export_filename.replace("_", " ").title()
-        table = odfdo.Table(title)
-
-        for row_data in [self.get_export_headers()] + list(self.get_export_rows()):
-            row = odfdo.Row()
-            for value in row_data:
-                normalized = self.normalize_cell_value(value)
-                cell_value = str(normalized) if normalized is not None else ""
-                row.append(odfdo.Cell(cell_value, cell_type="string"))
-            table.append(row)
-
-        document = odfdo.Document("spreadsheet")
-        document.body.clear()
-        document.body.append(table)
-
-        file_output = io.BytesIO()
-        document.save(file_output)
+        rows = [
+            [self.normalize_cell_value(value) for value in row] for row in self.get_export_rows()
+        ]
 
         response = HttpResponse(
-            file_output.getvalue(),
-            content_type="application/vnd.oasis.opendocument.spreadsheet",
+            ods.get_spreadsheet(title, [self.get_export_headers(), *rows]),
+            content_type=ods.MIMETYPE,
         )
         response["Content-Disposition"] = self.get_content_disposition("ods")
         return response
