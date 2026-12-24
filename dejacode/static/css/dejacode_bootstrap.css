@@ -689,6 +689,13 @@ tr.active td.version_grouping {
   border-right: 0.125rem solid #ffc107;
   border-top: none;
 }
+.products-table tr.product-expanded > :first-child,
+.products-table tr.product-version-row > :first-child {
+  border-left: 0.25rem solid var(--bs-djc-blue-bg);
+}
+.product-versions-toggle[aria-expanded="false"] .fa-chevron-down {
+  transform: rotate(-90deg);
+}
 tr.extra-details {
   display: none;
   font-size: 95%;
@@ -1016,6 +1023,19 @@ select.bootstrap-select-filter {
 }
 .bootstrap-select .hidden {
   display: none !important;
+}
+/* Filter bar buttons display their label, unlike the table header filters */
+.filter-bar .bootstrap-select .filter-option {
+  display: block !important;
+}
+.filter-bar .bootstrap-select button.dropdown-toggle {
+  height: auto;
+}
+.filter-bar .bootstrap-select > .dropdown-toggle.bs-placeholder {
+  color: var(--bs-btn-color);
+}
+.filter-bar .bootstrap-select > .dropdown-toggle.bs-placeholder:is(:hover, :active, .show) {
+  color: var(--bs-btn-hover-color);
 }
 .bootstrap-select .dropdown-menu {
   width: 250px;

@@ -31,6 +31,8 @@ from dje.filters import SearchFilter
 from dje.widgets import BootstrapSelectMultipleWidget
 from dje.widgets import DropDownRightWidget
 from dje.widgets import DropDownWidget
+from dje.widgets import LabeledBootstrapSelectMultipleWidget
+from dje.widgets import LabeledDropDownWidget
 from license_library.models import License
 from policy.rules import RULE_REGISTRY
 from product_portfolio.models import CodebaseResource
@@ -208,6 +210,50 @@ class ProductFilterSet(DataspacedFilterSet):
         ).unresolved()
         condition = Exists(has_violation)
         return queryset.filter(condition if value else ~condition)
+
+
+class ProductListFilterSet(ProductFilterSet):
+    """Product list: the sort applies to the products grouped by name, not to versions."""
+
+    sort = DefaultOrderingFilter(
+        label=_("Sort"),
+        fields=[
+            "name",
+            "last_modified_date",
+        ],
+        field_labels={
+            "last_modified_date": "Modified",
+        },
+        empty_label="Default",
+    )
+    toolbar_filters = {
+        "configuration_status": _("Status"),
+        "licenses": _("License"),
+        "keywords": _("Keyword"),
+        "primary_language": _("Language"),
+    }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field_name, label in self.toolbar_filters.items():
+            widget = self.filters[field_name].extra["widget"]
+            self.filters[field_name].extra["widget"] = LabeledBootstrapSelectMultipleWidget(
+                label=label,
+                search=widget.search,
+                search_placeholder=widget.search_placeholder,
+            )
+        self.filters["is_vulnerable"].extra["widget"] = LabeledDropDownWidget(
+            label=_("Vulnerabilities")
+        )
+
+    def get_filters_breadcrumbs(self):
+        """Exclude the filters already displayed in the filter bar."""
+        toolbar_fields = [*self.toolbar_filters, "is_vulnerable"]
+        return [
+            breadcrumb
+            for breadcrumb in super().get_filters_breadcrumbs()
+            if breadcrumb["field_name"] not in toolbar_fields
+        ]
 
 
 class BaseProductRelationFilterSet(DataspacedFilterSet):

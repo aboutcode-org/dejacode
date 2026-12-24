@@ -521,6 +521,17 @@ class DJEViewsTestCase(TestCase):
         response = self.client.get(reverse("global_search"), data={"q": "Smith&Sons"})
         self.assertContains(response, 'href="/owners/?q=Smith%26Sons"')
 
+    def test_global_search_list_view_product_latest_version(self):
+        super_user = create_superuser("search_super_user", self.dataspace1)
+        Product.objects.create(name="Product1", version="1.0", dataspace=self.dataspace1)
+        product2 = Product.objects.create(name="Product1", version="2.0", dataspace=self.dataspace1)
+        self.client.login(username=super_user.username, password="secret")
+
+        response = self.client.get(reverse("global_search"), data={"q": "Product1"})
+        product_results = response.context["product_results"]
+        self.assertEqual([product2], product_results.object_list)
+        self.assertEqual(1, product_results.paginator_count)
+
     @override_settings(REFERENCE_DATASPACE="Dataspace")
     def test_global_search_list_view_product_availability(self):
         self.client.login(username=self.user.username, password="secret")

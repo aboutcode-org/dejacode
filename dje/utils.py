@@ -20,6 +20,11 @@ from django.contrib.auth import get_permission_codename
 from django.contrib.contenttypes.models import ContentType
 from django.core.validators import EMPTY_VALUES
 from django.db import models
+from django.db.models import F
+from django.db.models import Func
+from django.db.models import Value
+from django.db.models.functions import Concat
+from django.db.models.functions import Replace
 from django.db.models.options import Options
 from django.http.request import HttpRequest
 from django.urls import Resolver404
@@ -453,6 +458,28 @@ def version_sort_key(item):
 def version_natural_sort_key(instance):
     """Return a natural sort key for the `version` of the provided `instance`."""
     return natural_sort_key(version_sort_key(instance.version))
+
+
+def version_sort_key_expression(field_name):
+    """Return a database expression sorting like `version_natural_sort_key` in "C" collation."""
+    # Each number is zero-padded to 20 digits to compare numerically as text, and
+    # prefixed with "\x01" to sort before any character, as an empty text part does
+    # in `natural_sort_key`. Longer numbers compare as text.
+    zero_prefixed = Func(
+        F(field_name),
+        Value(r"(\d+)"),
+        Value("\x01" + "0" * 20 + r"\1"),
+        Value("g"),
+        function="REGEXP_REPLACE",
+    )
+    zero_padded = Func(
+        zero_prefixed,
+        Value(r"0*(\d{20})"),
+        Value(r"\1"),
+        Value("g"),
+        function="REGEXP_REPLACE",
+    )
+    return Concat(Replace(zero_padded, Value("."), Value("~")), Value("z"))
 
 
 def group_by_name_version(object_list):

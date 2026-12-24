@@ -27,7 +27,7 @@
 {% for product_package in page_obj.object_list %}
   {% if product_package.display_vulnerabilities %}
     <div class="card shadow-sm mb-3 vulnerabilities-card">
-      <div class="card-header bg-body-tertiary sticky-top z-2 d-flex flex-wrap align-items-center gap-2 py-2" style="top: 64px;">
+      <div class="card-header bg-body-tertiary sticky-top z-2 d-flex flex-wrap align-items-center gap-2 py-2" style="top: 52px;">
         <button type="button" class="btn btn-link p-0 text-body-secondary vulnerabilities-collapse-toggle{% if product_package.is_collapsed %} collapsed{% endif %}" data-bs-toggle="collapse" data-bs-target="#vulnerabilities-{{ product_package.id }}" aria-expanded="{% if product_package.is_collapsed %}false{% else %}true{% endif %}" aria-controls="vulnerabilities-{{ product_package.id }}" aria-label="{% trans 'Toggle vulnerabilities' %}">
           <i class="fas fa-chevron-down fa-fw"></i>
         </button>

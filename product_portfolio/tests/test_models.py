@@ -26,6 +26,7 @@ from dje.tests import add_perms
 from dje.tests import create_admin
 from dje.tests import create_superuser
 from dje.tests import create_user
+from dje.utils import version_natural_sort_key
 from license_library.models import License
 from organization.models import Owner
 from policy.models import UsagePolicy
@@ -91,6 +92,43 @@ class ProductPortfolioModelsTestCase(TestCase):
         self.product1.save()
         self.assertEqual(
             "/products/nexB/Product1/1.0/attribution/", self.product1.get_attribution_url()
+        )
+
+    def test_product_model_version_sort_key(self):
+        versions = [
+            "1.35.15",
+            "1.37.0",
+            "13.3.3-build180",
+            "1.0",
+            "1.0.1",
+            "1.0-rc1",
+            "1.0rc1",
+            "10.0",
+            "v2",
+            "V1.5",
+            "1.0a1",
+            "1.0a-1",
+            "007",
+            "-1",
+            "$v",
+            "2024-01-15",
+            "1.0.0-build10",
+            "1.0.0-build2",
+            "20240115123045123456789",
+            "",
+        ]
+        for version in versions:
+            make_product(self.dataspace, name="Product", version=version)
+
+        products = list(Product.unsecured_objects.filter(name="Product"))
+        expected = [product.version for product in sorted(products, key=version_natural_sort_key)]
+        ordered = Product.unsecured_objects.filter(name="Product").order_by("version_sort_key")
+        self.assertEqual(expected, [product.version for product in ordered])
+
+        product = make_product(self.dataspace, name="Product", version="1.2.3")
+        self.assertEqual(
+            "\x0100000000000000000001~\x0100000000000000000002~\x0100000000000000000003z",
+            product.version_sort_key,
         )
 
     def test_product_model_secured_manager(self):
