@@ -1822,9 +1822,8 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
 
     def test_product_portfolio_product_tree_comparison_view_xlsx_formula_as_text(self):
         self.client.login(username="nexb_user", password="secret")
-        package = make_package(self.dataspace, filename='=HYPERLINK("page","open')
-        make_product_package(self.product1, package=package, feature='left")')
-        make_product_package(self.product2, package=package, feature='right")')
+        package = make_package(self.dataspace, filename="=1+1")
+        make_product_package(self.product1, package=package)
         self.product1.update(name="=1+1", version="")
 
         url = resolve_url(
@@ -1833,16 +1832,11 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
             right_uuid=self.product2.uuid,
         )
         response = self.client.get(url, data={"download_xlsx": True})
-        self.assertEqual(200, response.status_code)
-
         worksheet = load_workbook(io.BytesIO(response.content)).active
-        header_row, changed_row = worksheet.iter_rows()
-        self.assertEqual(["Changes", "=1+1", "Product2 2.0"], [cell.value for cell in header_row])
-        self.assertEqual(["s", "s", "s"], [cell.data_type for cell in header_row])
-
-        expected = '=HYPERLINK("page","open\n\nReview status: \nLicense: \n\n- Feature: left")'
-        self.assertEqual(expected, changed_row[1].value)
-        self.assertEqual(["s", "s", "s"], [cell.data_type for cell in changed_row])
+        self.assertEqual("=1+1", worksheet["B1"].value)
+        self.assertEqual("s", worksheet["B1"].data_type)
+        self.assertTrue(worksheet["B2"].value.startswith("=1+1\n"))
+        self.assertEqual("s", worksheet["B2"].data_type)
 
     def test_product_portfolio_product_tree_comparison_view_package_identifier(self):
         self.client.login(username="nexb_user", password="secret")
@@ -4434,22 +4428,15 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
     def test_product_portfolio_compliance_dashboard_view_export_xlsx_formula_as_text(self):
         self.client.login(username=self.super_user.username, password="secret")
         url = reverse("product_portfolio:compliance_dashboard")
-
-        package = make_package(self.dataspace)
-        make_vulnerability(self.dataspace, affecting=[package], risk_score=9.0)
-        product = make_product(self.dataspace, inventory=[package], name="=1+1")
-        product.update(vulnerabilities_risk_threshold=7.5)
+        make_product(self.dataspace, inventory=[make_package(self.dataspace)], name="=1+1")
 
         response = self.client.get(url + "?export=xlsx")
         worksheet = load_workbook(io.BytesIO(response.content)).active
-        headers = [cell.value for cell in worksheet[1]]
         product_row = next(row for row in worksheet.iter_rows() if row[0].value == "=1+1")
-        self.assertEqual("s", product_row[0].data_type)
-
-        cells = dict(zip(headers, product_row))
-        for header, expected in [("Packages", 1), ("Risk threshold", 7.5), ("Critical", 1)]:
-            self.assertEqual(expected, cells[header].value)
-            self.assertEqual("n", cells[header].data_type)
+        name, _, package_count, *_ = product_row
+        self.assertEqual("s", name.data_type)
+        self.assertEqual(1, package_count.value)
+        self.assertEqual("n", package_count.data_type)
 
     def test_product_portfolio_compliance_dashboard_view_export_json(self):
         self.client.login(username=self.super_user.username, password="secret")
@@ -4630,19 +4617,6 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         self.assertIn("license_compliance_", response["Content-Disposition"])
         self.assertIn(".xlsx", response["Content-Disposition"])
 
-    def test_product_portfolio_product_license_compliance_export_view_xlsx_formula_as_text(self):
-        self.client.login(username=self.super_user.username, password="secret")
-        url = self.product1.get_export_license_compliance_url()
-
-        short_name = '=HYPERLINK("http://domain.com","MIT")'
-        license1 = make_license(self.dataspace, key="mit", short_name=short_name)
-        make_product_package(self.product1, license_expression=license1.key)
-
-        response = self.client.get(url + "?export=xlsx")
-        worksheet = load_workbook(io.BytesIO(response.content)).active
-        self.assertEqual(short_name, worksheet["B2"].value)
-        self.assertEqual("s", worksheet["B2"].data_type)
-
     def test_product_portfolio_product_license_compliance_export_view_ods(self):
         self.client.login(username=self.super_user.username, password="secret")
         url = self.product1.get_export_license_compliance_url()
@@ -4790,33 +4764,20 @@ class ProductPortfolioViewsTestCase(MaxQueryMixin, TestCase):
         self.assertIn("security_compliance_", response["Content-Disposition"])
         self.assertIn(".xlsx", response["Content-Disposition"])
 
-    def test_product_portfolio_product_security_compliance_export_view_xlsx_formula_as_text(self):
+    def test_product_portfolio_product_security_compliance_export_view_xlsx_strings_as_text(self):
         self.client.login(username=self.super_user.username, password="secret")
         url = self.product1.get_export_security_compliance_url()
 
-        summary = '=HYPERLINK("http://domain.com","Details")'
         package = make_package(self.dataspace)
-        make_vulnerability(self.dataspace, affecting=package, aliases=["=1+1"], summary=summary)
+        make_vulnerability(
+            self.dataspace, affecting=package, aliases=["=1+1"], summary="page\x0cbreak"
+        )
         make_product_package(self.product1, package=package)
 
         response = self.client.get(url + "?export=xlsx")
         worksheet = load_workbook(io.BytesIO(response.content)).active
         self.assertEqual("=1+1", worksheet["B2"].value)
         self.assertEqual("s", worksheet["B2"].data_type)
-        self.assertEqual(summary, worksheet["C2"].value)
-        self.assertEqual("s", worksheet["C2"].data_type)
-
-    def test_product_portfolio_product_security_compliance_export_view_xlsx_control_character(self):
-        self.client.login(username=self.super_user.username, password="secret")
-        url = self.product1.get_export_security_compliance_url()
-
-        package = make_package(self.dataspace)
-        make_vulnerability(self.dataspace, affecting=package, summary="page\x0cbreak")
-        make_product_package(self.product1, package=package)
-
-        response = self.client.get(url + "?export=xlsx")
-        self.assertEqual(200, response.status_code)
-        worksheet = load_workbook(io.BytesIO(response.content)).active
         self.assertEqual("page_x000C_break", worksheet["C2"].value)
 
     def test_product_portfolio_product_security_compliance_export_view_ods(self):

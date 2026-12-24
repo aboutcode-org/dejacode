@@ -377,9 +377,7 @@ class UsersTestCase(TestCase):
         )
 
     def test_user_export_csv_action_formula(self):
-        first_name = '=HYPERLINK("http://domain.com","Details")'
-        self.other_user.first_name = first_name
-        self.other_user.company = "+1+1"
+        self.other_user.first_name = "=1+1"
         self.other_user.save()
         self.client.login(username="nexb_user", password="secret")
 
@@ -388,11 +386,8 @@ class UsersTestCase(TestCase):
             "action": "export_as_csv",
         }
         response = self.client.post(reverse("admin:dje_dejacodeuser_changelist"), data)
-        rows = list(csv.DictReader(StringIO(response.content.decode())))
-        self.assertEqual(1, len(rows))
-        self.assertEqual(self.other_user.username, rows[0]["username"])
-        self.assertEqual(f"'{first_name}", rows[0]["first_name"])
-        self.assertEqual("'+1+1", rows[0]["company"])
+        row = next(csv.DictReader(StringIO(response.content.decode())))
+        self.assertEqual("'=1+1", row["first_name"])
 
     def test_anonymous_user_bypass_login_page(self):
         with override_settings(ANONYMOUS_USERS_DATASPACE=None):

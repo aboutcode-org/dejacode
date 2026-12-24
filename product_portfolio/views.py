@@ -3257,7 +3257,8 @@ class ExportComplianceMixin:
         return self.get_queryset()
 
     def get_export_rows(self):
-        return self.get_export_queryset().values_list(*self.get_export_fields())
+        rows = self.get_export_queryset().values_list(*self.get_export_fields())
+        return [[self.normalize_cell_value(value) for value in row] for row in rows]
 
     def build_export_filename(self, extension):
         instance = getattr(self, "object", None)
@@ -3300,8 +3301,7 @@ class ExportComplianceMixin:
         writer = csv.writer(response)
         writer.writerow(self.get_export_headers())
         writer.writerows(
-            [escape_csv_formula(self.normalize_cell_value(value)) for value in row]
-            for row in self.get_export_rows()
+            [escape_csv_formula(value) for value in row] for row in self.get_export_rows()
         )
         return response
 
@@ -3314,7 +3314,7 @@ class ExportComplianceMixin:
         append_xlsx_row(worksheet, headers)
 
         for row in self.get_export_rows():
-            append_xlsx_row(worksheet, [self.normalize_cell_value(value) for value in row])
+            append_xlsx_row(worksheet, row)
 
         style_xlsx_worksheet(worksheet, headers)
 
@@ -3336,12 +3336,9 @@ class ExportComplianceMixin:
 
     def export_ods(self):
         title = self.export_filename.replace("_", " ").title()
-        rows = [
-            [self.normalize_cell_value(value) for value in row] for row in self.get_export_rows()
-        ]
 
         response = HttpResponse(
-            ods.get_spreadsheet(title, [self.get_export_headers(), *rows]),
+            ods.get_spreadsheet(title, [self.get_export_headers(), *self.get_export_rows()]),
             content_type=ods.MIMETYPE,
         )
         response["Content-Disposition"] = self.get_content_disposition("ods")
