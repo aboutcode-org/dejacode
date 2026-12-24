@@ -24,10 +24,10 @@ from django.views.generic import TemplateView
 from django.views.generic.detail import SingleObjectMixin
 from django.views.generic.list import MultipleObjectMixin
 
-import odfdo
 import saneyaml
 from openpyxl import Workbook
 
+from dejacode_toolkit import ods
 from dje.utils import escape_xlsx_control_characters
 from dje.utils import get_preserved_filters
 from dje.views import AdminLinksDropDownMixin
@@ -239,22 +239,9 @@ class ReportDetailsView(
         context = self.get_context_data(**self.kwargs)
         report_data = [context["headers"]] + context["output"]
 
-        document = odfdo.Document("spreadsheet")
-        table = odfdo.Table("Report")
+        rows = [[normalize_newlines(cell_value) for cell_value in row] for row in report_data]
 
-        for row_data in report_data:
-            row = odfdo.Row()
-            for cell_value in row_data:
-                row.append(odfdo.Cell(normalize_newlines(cell_value), cell_type="string"))
-            table.append(row)
-
-        document.body.clear()
-        document.body.append(table)
-
-        file_output = io.BytesIO()
-        document.save(file_output)
-
-        return HttpResponse(file_output.getvalue(), **response_kwargs)
+        return HttpResponse(ods.get_spreadsheet("Report", rows), **response_kwargs)
 
     def get_xlsx_response(self, **response_kwargs):
         """Return the results as `xlsx` format."""

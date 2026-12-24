@@ -841,7 +841,7 @@ def style_xlsx_worksheet(worksheet, headers=None, auto_width=True):
 
 
 XLSX_ESCAPE_SEQUENCE_REGEX = re.compile(r"(_x[0-9a-fA-F]{4}_)")
-XLSX_CONTROL_CHARACTER_REGEX = re.compile(r"[\x00-\x08\x0b-\x1f]")
+XLSX_CONTROL_CHARACTER_REGEX = re.compile(r"[\x00-\x08\x0b-\x1f\ufffe\uffff]")
 
 
 def format_xlsx_control_character(control_character_match):
@@ -850,7 +850,7 @@ def format_xlsx_control_character(control_character_match):
 
 def escape_xlsx_control_characters(value):
     """
-    Return `value` with control characters escaped as `_xHHHH_` OOXML sequences.
+    Return `value` with control characters and noncharacters escaped as `_xHHHH_` OOXML sequences.
     A literal `_xHHHH_` is escaped first, so Excel does not read it as a control character.
     """
     value = XLSX_ESCAPE_SEQUENCE_REGEX.sub(r"_x005F\1", value)

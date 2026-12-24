@@ -20,6 +20,7 @@ from django.urls import reverse
 from openpyxl import load_workbook
 
 from component_catalog.models import Component
+from dejacode_toolkit.tests import load_ods_rows
 from dje.copier import copy_object
 from dje.models import Dataspace
 from dje.tests import MaxQueryMixin
@@ -169,7 +170,7 @@ class ReportDetailsViewTestCase(MaxQueryMixin, TestCase):
 
     def test_report_details_view_xlsx_format(self):
         License.objects.filter(key="license_0").update(
-            short_name="page\x0cbreak _x0041_", name="=1+1"
+            short_name="page\x0cbreak\ufffe _x0041_", name="=1+1"
         )
         self.client.login(username="test", password="t3st")
 
@@ -183,7 +184,9 @@ class ReportDetailsViewTestCase(MaxQueryMixin, TestCase):
 
         license_row = next(row for row in worksheet.iter_rows() if row[0].value == "license_0")
         license_values = [cell.value for cell in license_row]
-        self.assertEqual(["license_0", "page_x000C_break _x005F_x0041_", "=1+1"], license_values)
+        self.assertEqual(
+            ["license_0", "page_x000C_break_xFFFE_ _x005F_x0041_", "=1+1"], license_values
+        )
         self.assertEqual(["s", "s", "s"], [cell.data_type for cell in license_row])
 
     def test_using_m2m_with_no_records_in_a_column_template(self):
@@ -476,6 +479,9 @@ class ReportDetailsViewTestCase(MaxQueryMixin, TestCase):
         self.assertContains(response, expected)
 
     def test_report_view_get_ods_response(self):
+        License.objects.filter(key="license_0").update(
+            short_name="page\x0cbreak\r\nline2", name="=1+1"
+        )
         self.client.login(username="test", password="t3st")
         url = self.report.get_absolute_url() + "?format=ods"
         response = self.client.get(url)
@@ -483,6 +489,11 @@ class ReportDetailsViewTestCase(MaxQueryMixin, TestCase):
             response["Content-Disposition"], 'attachment; filename="license-list-for-analysis.ods"'
         )
         self.assertEqual(response["Content-Type"], "application/vnd.oasis.opendocument.spreadsheet")
+
+        rows = load_ods_rows(response.content)
+        self.assertEqual(151, len(rows))
+        self.assertEqual(["key", "short_name", "name"], rows[0])
+        self.assertIn(["license_0", "page\ufffdbreak\nline2", "=1+1"], rows)
 
     def test_run_report_view_runtime_parameters_value_fields(self):
         self.client.login(username="test", password="t3st")
