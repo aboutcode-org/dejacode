@@ -1,6 +1,13 @@
 Release notes
 =============
 
+### Version 6.3.0
+
+* feat(users): add a cleanupusers command and separate the disable and delete admin actions by @tdruez in https://github.com/aboutcode-org/dejacode/pull/662
+* fix(security): prevent formula injection in the XLSX and CSV exports by @tdruez in https://github.com/aboutcode-org/dejacode/pull/664
+* fix(security): reject the private addresses embedded in NAT64 addresses by @tdruez in https://github.com/aboutcode-org/dejacode/pull/667
+* chore: replace the odfdo and lxml dependencies with a minimal ODS writer by @tdruez in https://github.com/aboutcode-org/dejacode/pull/663
+
 ### Version 6.2.1
 
 * fix: UnboundLocalError in unsuccessful scan notifications by @rohanbuildai in https://github.com/aboutcode-org/dejacode/pull/635
