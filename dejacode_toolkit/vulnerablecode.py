@@ -6,16 +6,12 @@
 # See https://aboutcode.org for more information about AboutCode FOSS projects.
 #
 
-from django.core.cache import caches
-
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
 from dejacode_toolkit import BaseService
 from dejacode_toolkit import get_settings
 from dejacode_toolkit import logger
-
-cache = caches["vulnerabilities"]
 
 
 class VulnerableCode(BaseService):
@@ -46,26 +42,6 @@ class VulnerableCode(BaseService):
         """Return the URL of the advisory curation ToDos list, when the service is configured."""
         if self.is_configured():
             return f"{self.service_url.rstrip('/')}/advisories/todos/"
-
-    def get_vulnerabilities_by_purl(
-        self,
-        purl,
-        timeout=None,
-    ):
-        """Get list of vulnerabilities providing a package `purl`."""
-        plain_purl = get_plain_purl(purl)
-        # Each Dataspace has its own server and credentials: both are part of the cache key.
-        cache_key = f"vulnerablecode:{self.dataspace.uuid}:{self.api_url}:{plain_purl}"
-
-        cached_results = cache.get(cache_key)
-        if cached_results:
-            return cached_results
-
-        response = self.bulk_search_by_purl(purls=[plain_purl], timeout=timeout)
-        if response and response.get("count"):
-            results = response["results"]
-            cache.set(cache_key, results)
-            return results
 
     def bulk_search_by_purl(
         self,

@@ -117,7 +117,7 @@ class VulnerabilitiesFetchTestCase(TestCase):
         response_json = json.loads(response_file.read_text())
         mock_bulk_search_by_purl.return_value = response_json
 
-        with self.assertNumQueries(13):
+        with self.assertNumQueries(14):
             results = fetch_for_packages(
                 queryset, self.dataspace, batch_size=1, update=True, log_func=buffer.write
             )
@@ -158,7 +158,7 @@ class VulnerabilitiesFetchTestCase(TestCase):
         response_json["results"][0]["affected_by_vulnerabilities"][0]["risk_score"] = 10.0
         response_json["results"][0]["affected_by_vulnerabilities"][0]["todo_count"] = 0
         mock_bulk_search_by_purl.return_value = response_json
-        with self.assertNumQueries(10):
+        with self.assertNumQueries(11):
             results = fetch_for_packages(
                 queryset, self.dataspace, batch_size=1, update=True, log_func=buffer.write
             )
@@ -181,6 +181,45 @@ class VulnerabilitiesFetchTestCase(TestCase):
         package1.refresh_from_db()
         self.assertEqual("", package1.next_non_vulnerable_version)
         self.assertEqual("", package1.latest_non_vulnerable_version)
+
+    @mock.patch("dejacode_toolkit.vulnerablecode.VulnerableCode.bulk_search_by_purl")
+    def test_vulnerabilities_fetch_for_packages_removes_withdrawn_advisories(
+        self, mock_bulk_search_by_purl
+    ):
+        package1 = make_package(self.dataspace, package_url="pkg:pypi/idna@3.6")
+        product1 = make_product(self.dataspace)
+        pp1 = make_product_package(product1, package=package1)
+        sbom_vulnerability = package1.create_vulnerabilities(
+            [{"advisory_uid": "sbom/VCID-0001", "risk_score": 1.0}]
+        )[0]
+        queryset = Package.objects.scope(self.dataspace)
+        response_file = self.data / "vulnerabilities" / "idna_3.6_response.json"
+        response_json = json.loads(response_file.read_text())
+        mock_bulk_search_by_purl.return_value = response_json
+        fetch_for_packages(queryset, self.dataspace, batch_size=1, update=True)
+        self.assertEqual(4, package1.affected_by_vulnerabilities.count())
+
+        affected_by_vulnerabilities = response_json["results"][0]["affected_by_vulnerabilities"]
+        withdrawn_advisory_uid = affected_by_vulnerabilities.pop(0)["advisory_uid"]
+        fetch_for_packages(queryset, self.dataspace, batch_size=1, update=True)
+        advisory_uids = package1.affected_by_vulnerabilities.values_list("advisory_uid", flat=True)
+        self.assertEqual(3, len(advisory_uids))
+        self.assertNotIn(withdrawn_advisory_uid, advisory_uids)
+        self.assertIn(sbom_vulnerability.advisory_uid, advisory_uids)
+
+        # The key is missing when the list is truncated: the links are kept.
+        del response_json["results"][0]["affected_by_vulnerabilities"]
+        fetch_for_packages(queryset, self.dataspace, batch_size=1, update=True)
+        self.assertEqual(3, package1.affected_by_vulnerabilities.count())
+
+        response_json["results"][0]["affected_by_vulnerabilities"] = []
+        response_json["results"][0]["risk_score"] = None
+        fetch_for_packages(queryset, self.dataspace, batch_size=1, update=True)
+        self.assertEqual([sbom_vulnerability], list(package1.affected_by_vulnerabilities.all()))
+        package1.refresh_from_db()
+        pp1.refresh_from_db()
+        self.assertEqual(Decimal("1.0"), package1.risk_score)
+        self.assertEqual(Decimal("1.0"), pp1.weighted_risk_score)
 
     @mock.patch("dejacode_toolkit.vulnerablecode.VulnerableCode.bulk_search_by_purl")
     def test_vulnerabilities_fetch_for_packages_cross_batch_no_spurious_update(

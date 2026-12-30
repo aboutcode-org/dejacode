@@ -8,12 +8,16 @@
 
 import logging
 
+from django.apps import apps
 from django.contrib.postgres.fields import ArrayField
 from django.db import models
 from django.db.models import Case
 from django.db.models import CharField
 from django.db.models import Count
 from django.db.models import GeneratedField
+from django.db.models import Max
+from django.db.models import OuterRef
+from django.db.models import Subquery
 from django.db.models import Value
 from django.db.models import When
 from django.utils import timezone
@@ -22,6 +26,7 @@ from django.utils.translation import gettext_lazy as _
 from cyclonedx import model as cdx_model
 from cyclonedx.model import vulnerability as cdx_vulnerability
 
+from dejacode_toolkit.vulnerablecode import get_plain_purl
 from dje.fields import JSONListField
 from dje.models import DataspacedManager
 from dje.models import DataspacedModel
@@ -497,13 +502,14 @@ class AffectedByVulnerabilityMixin(models.Model):
         if not self.package_url:
             return
 
-        vulnerable_packages = vulnerablecode.get_vulnerabilities_by_purl(
-            self.package_url,
+        # Not cached: the links missing from a stale answer would be removed.
+        response = vulnerablecode.bulk_search_by_purl(
+            purls=[get_plain_purl(self.package_url)],
             timeout=10,
         )
 
-        if vulnerable_packages:
-            affected_by_vulnerabilities = vulnerable_packages[0].get("affected_by_vulnerabilities")
+        if response and response.get("results"):
+            affected_by_vulnerabilities = response["results"][0].get("affected_by_vulnerabilities")
             return affected_by_vulnerabilities
 
     def get_entry_from_vulnerablecode(self):
@@ -527,13 +533,18 @@ class AffectedByVulnerabilityMixin(models.Model):
 
     def fetch_vulnerabilities(self):
         affected_by_vulnerabilities = self.get_entry_from_vulnerablecode()
-        if affected_by_vulnerabilities:
-            self.create_vulnerabilities(
-                vulnerabilities_data=affected_by_vulnerabilities, update=True
-            )
+        # None when the package is unknown to VulnerableCode or its list is truncated.
+        if affected_by_vulnerabilities is None:
+            return
 
-    def create_vulnerabilities(self, vulnerabilities_data, update=False):
-        """Create and assign Vulnerabilities to this instance from provided vulnerabilities_data."""
+        advisory_uids = [data["advisory_uid"] for data in affected_by_vulnerabilities]
+        remove_withdrawn_vulnerabilities(packages=[self], advisory_uids=advisory_uids)
+        self.create_vulnerabilities(
+            vulnerabilities_data=affected_by_vulnerabilities, from_vulnerablecode=True
+        )
+
+    def create_vulnerabilities(self, vulnerabilities_data, from_vulnerablecode=False):
+        """Create and assign Vulnerabilities to this Package from provided vulnerabilities_data."""
         from component_catalog.models import Package
 
         vulnerabilities = []
@@ -544,20 +555,61 @@ class AffectedByVulnerabilityMixin(models.Model):
             )
             # VulnerableCode data overrides an advisory first created by an SBOM import,
             # as the bulk refresh does.
-            if update:
+            if from_vulnerablecode:
                 vulnerability.update_from_data(user=None, data=vulnerability_data, override=True)
             vulnerabilities.append(vulnerability)
 
         self.affected_by_vulnerabilities.add(
             *vulnerabilities,
-            through_defaults={"dataspace_id": self.dataspace_id},
+            through_defaults={
+                "dataspace_id": self.dataspace_id,
+                "from_vulnerablecode": from_vulnerablecode,
+            },
         )
+        # A vulnerability also declared by another source is kept when VulnerableCode
+        # no longer reports it.
+        if not from_vulnerablecode:
+            self.affected_by_vulnerabilities.through.objects.filter(
+                package=self,
+                vulnerability__in=vulnerabilities,
+                from_vulnerablecode=True,
+            ).update(from_vulnerablecode=False)
 
         self.update_risk_score()
         if isinstance(self, Package):
             self.productpackages.update_weighted_risk_score()
 
         return vulnerabilities
+
+
+def remove_withdrawn_vulnerabilities(packages, advisory_uids):
+    """
+    Unlink from the ``packages`` the vulnerabilities that VulnerableCode no longer
+    reports, and update their risk score.
+    Only the links created from VulnerableCode are removed, not the imported ones.
+    """
+    Package = apps.get_model("component_catalog", "Package")
+    PackageAffectedByVulnerability = apps.get_model(
+        "component_catalog", "PackageAffectedByVulnerability"
+    )
+    withdrawn_links = PackageAffectedByVulnerability.objects.filter(
+        package__in=packages,
+        from_vulnerablecode=True,
+    ).exclude(vulnerability__advisory_uid__in=advisory_uids)
+
+    unlinked_package_ids = set(withdrawn_links.values_list("package_id", flat=True))
+    if not unlinked_package_ids:
+        return
+
+    withdrawn_links.delete()
+    # A queryset update: Package.save() would also process the assigned licenses.
+    max_risk_score = (
+        PackageAffectedByVulnerability.objects.filter(package=OuterRef("pk"))
+        .values("package")
+        .annotate(max_risk_score=Max("vulnerability__risk_score"))
+        .values("max_risk_score")
+    )
+    Package.objects.filter(id__in=unlinked_package_ids).update(risk_score=Subquery(max_risk_score))
 
 
 class VulnerabilityAnalysis(

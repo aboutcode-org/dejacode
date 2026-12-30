@@ -7,6 +7,7 @@
 #
 
 import gzip
+import importlib
 import io
 import json
 import uuid
@@ -14,6 +15,7 @@ from operator import attrgetter
 from pathlib import Path
 from unittest import mock
 
+from django.apps import apps
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError
@@ -65,6 +67,10 @@ from license_library.models import LicenseChoice
 from license_library.models import LicenseTag
 from organization.models import Owner
 from product_portfolio.tests import make_product
+from product_portfolio.tests import make_product_package
+from vulnerabilities.tests import make_vulnerability
+from vulnerabilities.tests import make_vulnerability_analysis
+from vulnerabilities.triage.tests import make_analysis_preset
 
 
 class ComponentCatalogModelsTestCase(TestCase):
@@ -1406,6 +1412,7 @@ class ComponentCatalogModelsTestCase(TestCase):
             field.name for field in PackageAffectedByVulnerability().get_exclude_candidates_fields()
         ]
         self.assertNotIn("detected_date", field_names)
+        self.assertNotIn("from_vulnerablecode", field_names)
 
     def test_component_create_with_or_and_and_in_license_name_and_key(self):
         or_license = License.objects.create(
@@ -3136,6 +3143,29 @@ class ComponentCatalogModelsTestCase(TestCase):
 
         qs = Package.objects.vulnerable()
         self.assertQuerySetEqual(qs, [package1])
+
+    def test_package_affected_by_vulnerability_migration_flags_vulnerablecode_links(self):
+        migration = importlib.import_module(
+            "component_catalog.migrations.0018_packageaffectedbyvulnerability_from_vulnerablecode"
+        )
+        package = make_package(self.dataspace)
+        product_package = make_product_package(make_product(self.dataspace), package=package)
+        make_vulnerability(self.dataspace, affecting=[package], advisory_uid="pypa/idna/PYSEC-1")
+        analyzed = make_vulnerability(
+            self.dataspace, affecting=[package], advisory_uid="pypa/idna/PYSEC-2"
+        )
+        make_vulnerability_analysis(product_package, analyzed)
+        preset_analyzed = make_vulnerability(
+            self.dataspace, affecting=[package], advisory_uid="pypa/idna/PYSEC-3"
+        )
+        preset = make_analysis_preset(self.dataspace, state="in_triage")
+        make_vulnerability_analysis(product_package, preset_analyzed, applied_by_preset=preset)
+        make_vulnerability(self.dataspace, affecting=[package], advisory_uid="CVE-2024-0001")
+
+        migration.flag_vulnerablecode_links(apps, schema_editor=None)
+        flagged_links = PackageAffectedByVulnerability.objects.filter(from_vulnerablecode=True)
+        advisory_uids = flagged_links.values_list("vulnerability__advisory_uid", flat=True)
+        self.assertEqual(["pypa/idna/PYSEC-1", "pypa/idna/PYSEC-3"], sorted(advisory_uids))
 
     def test_vulnerability_mixin_is_vulnerable_property(self):
         package1 = make_package(self.dataspace, is_vulnerable=True)
