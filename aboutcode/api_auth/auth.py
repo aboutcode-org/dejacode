@@ -19,7 +19,7 @@ class APITokenAuthentication(TokenAuthentication):
     Token authentication using a hashed API token for secure verification.
 
     Extends Django REST Framework's TokenAuthentication, replacing the plain-text lookup
-    with a prefix-based lookup and PBKDF2 hash verification.
+    with a prefix-based lookup and SHA-256 hash verification.
     """
 
     model = None
@@ -35,8 +35,5 @@ class APITokenAuthentication(TokenAuthentication):
 
         if token is None:
             raise AuthenticationFailed(_("Invalid token."))
-
-        if not token.user.is_active:
-            raise AuthenticationFailed(_("User inactive or deleted."))
 
         return (token.user, token)

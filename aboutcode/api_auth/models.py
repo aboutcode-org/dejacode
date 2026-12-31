@@ -6,27 +6,36 @@
 # See https://aboutcode.org for more information about AboutCode FOSS projects.
 #
 
+import hashlib
+import hmac
 import secrets
+from contextlib import suppress
 
 from django.apps import apps as django_apps
 from django.conf import settings
 from django.contrib.auth.hashers import check_password
-from django.contrib.auth.hashers import make_password
+from django.core.cache import cache
 from django.core.exceptions import ImproperlyConfigured
 from django.db import models
 
 
 class AbstractAPIToken(models.Model):
     """
-    API token using a lookup prefix and PBKDF2 hash for secure verification.
+    API token using a lookup prefix and SHA-256 hash for secure verification.
 
     The full key is never stored. Only a short plain-text prefix is kept for
     DB lookup, and a hashed version of the full key is stored for verification.
     The plain key is returned once at generation time and must be stored safely
     by the client.
+    The key is random, not chosen by the user: unlike a password, it needs no slow hash.
     """
 
     PREFIX_LENGTH = 8
+    KEY_HASH_ALGORITHM = "sha256"
+    # Each failed attempt on a key hashed with PBKDF2 by an earlier version costs a slow
+    # hash: they are limited per token.
+    LEGACY_MAX_FAILED_ATTEMPTS = 10
+    LEGACY_FAILED_ATTEMPTS_TIMEOUT = 3600
 
     key_hash = models.CharField(
         max_length=128,
@@ -57,10 +66,41 @@ class AbstractAPIToken(models.Model):
         """Generate a plain (not encrypted) key."""
         return secrets.token_hex(32)
 
+    @classmethod
+    def get_key_hash(cls, plain_key):
+        """Return the hash of a plain key, prefixed with its algorithm."""
+        digest = hashlib.sha256(plain_key.encode()).hexdigest()
+        return f"{cls.KEY_HASH_ALGORITHM}${digest}"
+
     def set_key(self, plain_key):
         """Set the prefix and hashed key from a plain key. Does not save."""
         self.prefix = plain_key[: self.PREFIX_LENGTH]
-        self.key_hash = make_password(plain_key)
+        self.key_hash = self.get_key_hash(plain_key)
+
+    def check_key(self, plain_key):
+        """Return True if the plain key matches the stored hash."""
+        if self.key_hash.startswith(f"{self.KEY_HASH_ALGORITHM}$"):
+            return hmac.compare_digest(self.key_hash, self.get_key_hash(plain_key))
+        return self.check_legacy_key(plain_key)
+
+    def check_legacy_key(self, plain_key):
+        """Check a plain key against a PBKDF2 hash, and replace that hash on success."""
+        # Counted before hashing, so concurrent requests cannot exceed the limit.
+        cache_key = f"api_token:{self.prefix}:attempts"
+        cache.add(cache_key, 0, timeout=self.LEGACY_FAILED_ATTEMPTS_TIMEOUT)
+        attempts = 1
+        # The entry may expire between both calls.
+        with suppress(ValueError):
+            attempts = cache.incr(cache_key)
+        if attempts > self.LEGACY_MAX_FAILED_ATTEMPTS:
+            return False
+
+        if not check_password(plain_key, self.key_hash):
+            return False
+
+        self.key_hash = self.get_key_hash(plain_key)
+        self.save(update_fields=["key_hash"])
+        return True
 
     @classmethod
     def create_token(cls, user):
@@ -78,9 +118,12 @@ class AbstractAPIToken(models.Model):
             return
 
         prefix = plain_key[: cls.PREFIX_LENGTH]
-        token = cls.objects.filter(prefix=prefix).select_related("user").first()
+        # The token of an inactive user is rejected before the key is hashed.
+        token = (
+            cls.objects.filter(prefix=prefix, user__is_active=True).select_related("user").first()
+        )
 
-        if token and check_password(plain_key, token.key_hash):
+        if token and token.check_key(plain_key):
             return token
 
     @classmethod

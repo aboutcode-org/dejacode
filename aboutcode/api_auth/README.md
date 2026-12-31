@@ -45,6 +45,13 @@ REST_FRAMEWORK = {
 }
 ```
 
+The user model must have an `is_active` database field, as `AbstractUser` does.
+
+Keys created before version 0.3.0 are hashed with PBKDF2: their hash is replaced on
+their first successful use. Until then, a key is refused for an hour after 10 attempts,
+counted in the default cache. Use a cache shared by all workers, such as Redis, for this
+limit to apply across workers.
+
 ### Views (optional)
 
 Base views are provided for generating and revoking API keys.
