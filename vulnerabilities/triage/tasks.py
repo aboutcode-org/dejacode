@@ -43,7 +43,7 @@ def evaluate_all_products_vulnerability_triage_task():
     assignments = (
         ProductTriageRuleset.objects.filter(ruleset__enabled=True)
         .select_related("product", "ruleset", "dataspace")
-        .order_by("dataspace__name", "product__name", "product__version", "-ruleset__precedence")
+        .order_by("dataspace__name", "product__name", "product__version", "ruleset__precedence")
     )
 
     count = assignments.count()

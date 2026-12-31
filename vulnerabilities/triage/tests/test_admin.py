@@ -21,9 +21,11 @@ from product_portfolio.tests import make_product_package
 from vulnerabilities.tests import make_vulnerability
 from vulnerabilities.triage.admin import TriageRulesetAdmin
 from vulnerabilities.triage.engine import evaluate_ruleset
+from vulnerabilities.triage.models import AnalysisPreset
 from vulnerabilities.triage.models import TriageAction
 from vulnerabilities.triage.models import TriageRecord
 from vulnerabilities.triage.models import TriageRuleset
+from vulnerabilities.triage.tests import make_analysis_preset
 from vulnerabilities.triage.tests import make_product_triage_ruleset
 from vulnerabilities.triage.tests import make_triage_ruleset
 from workflow.models import RequestTemplate
@@ -108,6 +110,34 @@ class TriageRulesetAdminSaveModelTestCase(TestCase):
 
         self.assertEqual(302, response.status_code)
         self.assertFalse(TriageRecord.objects.exists())
+
+    def test_disabling_and_clearing_the_preset_removes_its_analyses(self):
+        make_vulnerability(self.dataspace, affecting=self.package, risk_score=9.0)
+        preset = make_analysis_preset(self.dataspace, state=AnalysisPreset.State.NOT_AFFECTED)
+        ruleset = make_triage_ruleset(
+            self.dataspace,
+            recommended_action=TriageAction.UPGRADE,
+            enabled=True,
+            analysis_preset=preset,
+            rules_config={"risk_score": {"is_active": True, "min_risk_score": 8.0}},
+        )
+        make_product_triage_ruleset(self.product, ruleset=ruleset)
+        evaluate_ruleset(ruleset, self.product)
+        self.assertEqual(1, preset.applied_analyses.count())
+
+        url = ruleset.get_admin_url()
+        data = {
+            "name": ruleset.name,
+            "precedence": ruleset.precedence,
+            "recommended_action": TriageAction.UPGRADE,
+            # "enabled" and "analysis_preset" omitted: disables the ruleset, clears the preset.
+            **RULE_CONFIG_DATA,
+        }
+
+        response = self.client.post(url, data)
+
+        self.assertEqual(302, response.status_code)
+        self.assertEqual(0, preset.applied_analyses.count())
 
     def test_disabling_a_ruleset_keeps_records_that_have_an_open_request(self):
         vulnerability = make_vulnerability(self.dataspace, affecting=self.package, risk_score=9.0)

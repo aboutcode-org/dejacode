@@ -28,6 +28,9 @@ class TriageAction(models.TextChoices):
     CREATE_REQUEST = "create_request", _("Create DejaCode Request")
 
 
+PRESET_CONTENT_FIELDS = ("state", "justification", "responses", "detail")
+
+
 class AnalysisPreset(DataspacedModel, VulnerabilityAnalysisContentMixin):
     """Default VulnerabilityAnalysis values applied automatically when a TriageRuleset fires."""
 
@@ -55,7 +58,7 @@ class AnalysisPreset(DataspacedModel, VulnerabilityAnalysisContentMixin):
         return self.name
 
     def save(self, *args, **kwargs):
-        if not any([self.state, self.justification, self.responses, self.detail]):
+        if not any(getattr(self, field_name) for field_name in PRESET_CONTENT_FIELDS):
             raise ValueError(
                 "At least one of state, justification, responses or detail must be provided."
             )
@@ -63,7 +66,7 @@ class AnalysisPreset(DataspacedModel, VulnerabilityAnalysisContentMixin):
 
     def apply_to_analysis(self, analysis):
         """Copy non-blank preset fields onto the analysis instance (does not save)."""
-        for field_name in ("state", "justification", "responses", "detail"):
+        for field_name in PRESET_CONTENT_FIELDS:
             if value := getattr(self, field_name):
                 setattr(analysis, field_name, value)
         if self.is_reachable is not None:

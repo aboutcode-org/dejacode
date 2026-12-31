@@ -56,27 +56,35 @@ class SourceHutIntegration(BaseIntegration):
             )
 
     def get_tracker_id(self, project):
-        """Return the tracker ID for a SourceHut project name (e.g., "my-project")."""
+        """Return the tracker ID for a SourceHut project (e.g., "~user/my-project")."""
+        owner, tracker_name = project.split("/")
+        # Looked up under its owner: the trackers of the token account may include
+        # another tracker with the same name.
         query = """
-        query {
-            trackers {
-                results {
+        query GetTracker($username: String!, $name: String!) {
+            user(username: $username) {
+                tracker(name: $name) {
                     id
-                    name
                 }
             }
         }
         """
-        response = self.post(self.api_url, json={"query": query})
+        variables = {"username": owner.removeprefix("~"), "name": tracker_name}
+        response = self.post(self.api_url, json={"query": query, "variables": variables})
 
+        # A token without the PROFILE scope gets errors along a null user.
+        retrieve_error = "Could not retrieve tracker from SourceHut, check the token scopes."
         try:
-            trackers = response["data"]["trackers"]["results"]
-            for tracker in trackers:
-                if tracker["name"] == project.split("/")[-1]:
-                    return tracker["id"]
+            if response.get("errors"):
+                raise ValueError(retrieve_error)
+            user = response["data"]["user"]
+        except (AttributeError, KeyError, TypeError):
+            raise ValueError(retrieve_error)
+
+        tracker = (user or {}).get("tracker")
+        if not tracker:
             raise ValueError(f"No tracker found with name: {project}")
-        except (KeyError, TypeError):
-            raise ValueError("Could not retrieve tracker list from SourceHut.")
+        return tracker["id"]
 
     def create_issue(self, repo_id, title, body=""):
         """Create a new SourceHut ticket via GraphQL."""

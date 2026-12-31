@@ -1318,9 +1318,31 @@ class ProductPackage(ProductRelationshipMixin):
     def __str__(self):
         return str(self.package)
 
+    def save(self, *args, **kwargs):
+        # A completed analysis applies to the reviewed package only: it goes back to
+        # triage when this relationship now points to another package.
+        if self.is_package_replaced(update_fields=kwargs.get("update_fields")):
+            self.vulnerability_analyses.reset_to_triage(
+                package_id=self.package_id, last_modified_by=self.last_modified_by
+            )
+        super().save(*args, **kwargs)
+
     @property
     def permission_protected_fields(self):
         return {"review_status": "change_review_status_on_productpackage"}
+
+    def is_package_replaced(self, update_fields=None):
+        """Return True if the stored package is replaced by another one."""
+        # A cloned relationship has no primary key yet but is not flagged as adding.
+        if self._state.adding or self.pk is None:
+            return False
+        if update_fields is not None and not {"package", "package_id"} & set(update_fields):
+            return False
+
+        stored_package_id = (
+            ProductPackage.objects.filter(pk=self.pk).values_list("package_id", flat=True).first()
+        )
+        return stored_package_id != self.package_id
 
     def update_license_unknown(self):
         """
@@ -1626,6 +1648,8 @@ class ProductInventoryItem(ProductRelationshipMixin):
             ("package", "package"),
         ),
     )
+
+    objects = DataspacedManager.from_queryset(ProductSecuredQuerySet)()
 
     class Meta:
         managed = False

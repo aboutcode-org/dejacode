@@ -672,6 +672,27 @@ class SourceHutIntegrationTestCase(TestCase):
         self.assertIn("Some value", body)
 
     @mock.patch.object(SourceHutIntegration, "post")
+    def test_sourcehut_get_tracker_id_looks_up_owner_tracker(self, mock_post):
+        mock_post.return_value = {"data": {"user": {"tracker": {"id": 42}}}}
+        self.assertEqual(42, self.sourcehut.get_tracker_id("~user/project"))
+        variables = mock_post.call_args.kwargs["json"]["variables"]
+        self.assertEqual({"username": "user", "name": "project"}, variables)
+
+        mock_post.return_value = {"data": {"user": {"tracker": None}}}
+        with self.assertRaisesMessage(ValueError, "No tracker found with name: ~user/project"):
+            self.sourcehut.get_tracker_id("~user/project")
+
+        mock_post.return_value = {"data": {"user": None}}
+        with self.assertRaisesMessage(ValueError, "No tracker found with name: ~user/project"):
+            self.sourcehut.get_tracker_id("~user/project")
+
+        mock_post.return_value = {"errors": [{"message": "Access denied"}], "data": {"user": None}}
+        with self.assertRaisesMessage(
+            ValueError, "Could not retrieve tracker from SourceHut, check the token scopes."
+        ):
+            self.sourcehut.get_tracker_id("~user/project")
+
+    @mock.patch.object(SourceHutIntegration, "post")
     @mock.patch.object(SourceHutIntegration, "get_tracker_id", return_value=1)
     def test_sourcehut_create_issue_calls_post(self, mock_get_tracker_id, mock_post):
         mock_post.return_value = {"data": {"submitTicket": {"id": 123, "subject": "Issue Title"}}}

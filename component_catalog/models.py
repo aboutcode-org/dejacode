@@ -2055,10 +2055,32 @@ class Package(
     def save(self, *args, **kwargs):
         """Do not allow to save without an identifier."""
         self.enforce_identifier()
+        # A completed analysis applies to the reviewed artifact only: it goes back to
+        # triage when the package now points to another artifact.
+        if self.is_artifact_changed(update_fields=kwargs.get("update_fields")):
+            self.vulnerability_analyses.reset_to_triage(last_modified_by=self.last_modified_by)
         super().save(*args, **kwargs)
 
     def get_absolute_url(self):
         return self.get_url("details", include_identifier=True)
+
+    def is_artifact_changed(self, update_fields=None):
+        """Return True if a stored value identifying the artifact is replaced."""
+        if self._state.adding:
+            return False
+
+        artifact_fields = [*self.get_identifier_fields(), "md5", "sha1", "sha256", "sha512"]
+        if update_fields is not None:
+            artifact_fields = [field for field in artifact_fields if field in update_fields]
+        if not artifact_fields:
+            return False
+
+        stored_values = Package.objects.filter(pk=self.pk).values(*artifact_fields).first() or {}
+        # Filling an empty value, such as a checksum collected later, is not a change.
+        return any(
+            stored_value and stored_value != getattr(self, field_name)
+            for field_name, stored_value in stored_values.items()
+        )
 
     def enforce_identifier(self):
         """Raise a error if an identifier, package_url or filename, is not set."""
@@ -2240,6 +2262,10 @@ class Package(
             self.save()
         else:
             package_url_dict = package_url.to_dict(encode=True, empty="")
+            self.set_package_url(package_url)
+            # Overwriting the Package URL bypasses save(), which resets the analyses.
+            if self.is_artifact_changed(update_fields=package_url_dict.keys()):
+                self.vulnerability_analyses.reset_to_triage(last_modified_by=user)
             Package.objects.filter(pk=self.pk).update(**package_url_dict)
 
         if history:

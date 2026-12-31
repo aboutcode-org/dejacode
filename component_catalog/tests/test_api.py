@@ -47,7 +47,10 @@ from license_library.models import LicenseCategory
 from license_library.models import LicenseChoice
 from organization.models import Owner
 from policy.models import UsagePolicy
+from product_portfolio.tests import make_product
+from vulnerabilities.models import VulnerabilityAnalysis
 from vulnerabilities.tests import make_vulnerability
+from vulnerabilities.tests import make_vulnerability_analysis
 
 
 @override_settings(
@@ -1315,6 +1318,25 @@ class PackageAPITestCase(MaxQueryMixin, TestCase):
         self.assertEqual(status.HTTP_200_OK, response.status_code)
         p2.refresh_from_db()
         self.assertEqual([keyword1.label, keyword2.label], p2.keywords)
+
+    def test_api_package_endpoint_update_artifact_resets_vulnerability_analyses(self):
+        product = make_product(self.dataspace, inventory=[self.package1])
+        vulnerability = make_vulnerability(self.dataspace, affecting=[self.package1])
+        analysis = make_vulnerability_analysis(
+            product.productpackages.get(),
+            vulnerability,
+            state=VulnerabilityAnalysis.State.NOT_AFFECTED,
+        )
+        add_perms(self.base_user, ["change_package"])
+        self.client.login(username="base_user", password="secret")
+
+        data = json.dumps({"sha1": "0" * 40})
+        response = self.client.patch(
+            self.package1_detail_url, data=data, content_type="application/json"
+        )
+        self.assertEqual(status.HTTP_200_OK, response.status_code)
+        analysis.refresh_from_db()
+        self.assertEqual(VulnerabilityAnalysis.State.IN_TRIAGE, analysis.state)
 
     def test_api_package_endpoint_update_put(self):
         self.package1.created_by = self.base_user
